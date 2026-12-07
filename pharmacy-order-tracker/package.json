@@ -1,0 +1,19 @@
+{
+  "name": "pharmacy-order-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Records pharmacy repeat orders and shows delayed orders against a working-hours processing target.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/server.js",
+    "create-admin": "node scripts/create-admin.js",
+    "seed-demo": "node scripts/seed-demo.js",
+    "demo-history": "node scripts/add-demo-history.js",
+    "test": "node --test --test-concurrency=1 test/",
+    "audit:deps": "npm audit --omit=dev"
+  },
+  "dependencies": {
+    "express": "5.1.0"
+  }
+}

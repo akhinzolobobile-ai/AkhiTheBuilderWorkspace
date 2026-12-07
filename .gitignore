@@ -1,0 +1,11 @@
+# Never commit dependencies, databases, demo passwords, secrets or local tool settings.
+node_modules/
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+.claude/
+*.png
+*.jpg
