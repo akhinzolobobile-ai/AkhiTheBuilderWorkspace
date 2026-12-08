@@ -745,34 +745,119 @@ async function viewDelayed(params) {
     filters, body));
 }
 
-// ---------- active orders ----------
+// ---------- sliding tables: more detail columns, scrolled left and right ----------
+function slideTable(table) {
+  table.classList.add('wide');
+  const box = el('div', { class: 'tablewrap slide', tabindex: '0', 'aria-label': 'Table, slide left and right for more details' }, table);
+  const left = el('button', { class: 'slidebtn', type: 'button', 'aria-label': 'Slide table left', onclick: () => box.scrollBy({ left: -340, behavior: 'smooth' }) }, '◀');
+  const right = el('button', { class: 'slidebtn', type: 'button', 'aria-label': 'Slide table right', onclick: () => box.scrollBy({ left: 340, behavior: 'smooth' }) }, '▶');
+  const bar = el('div', { class: 'slidebar' }, el('span', { class: 'muted' }, 'Slide for more details'), left, right);
+  const update = () => {
+    const max = box.scrollWidth - box.clientWidth;
+    bar.hidden = max <= 2;
+    left.disabled = box.scrollLeft <= 2;
+    right.disabled = box.scrollLeft >= max - 2;
+  };
+  box.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+  requestAnimationFrame(update);
+  return el('div', { class: 'slider' }, bar, box);
+}
+
+// Date helpers in South African time, as YYYY-MM-DD
+const sastToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(Date.now());
+const addDaysIso = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+function monthBounds(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return { from: `${ym}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
+}
+/** Cancelled-date filter -> { from, to } (or nothing for "All"). */
+function cancelledRange(q) {
+  const today = sastToday();
+  switch (q.cr) {
+    case 'all': return {};
+    case 'week': { const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); return { from: addDaysIso(today, -((dow + 6) % 7)), to: today }; }
+    case 'lastmonth': { const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return monthBounds(d.toISOString().slice(0, 7)); }
+    case 'pick': return q.m ? monthBounds(q.m) : null;
+    case 'custom': return q.from && q.to ? { from: q.from, to: q.to } : null;
+    default: return { from: `${today.slice(0, 7)}-01`, to: today }; // this month
+  }
+}
+
+// ---------- active and cancelled orders ----------
 async function viewOrders(params) {
-  const q = { status: params.get('status') || '', q: params.get('q') || '', page: params.get('page') || '1' };
-  const data = await api('GET', `/api/orders?${new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString()}`);
+  const q = { status: params.get('status') || '', q: params.get('q') || '', page: params.get('page') || '1',
+    cr: params.get('cr') || '', m: params.get('m') || '', from: params.get('from') || '', to: params.get('to') || '' };
+  const cancelled = q.status === 'cancelled';
+  const range = cancelled ? cancelledRange(q) : {};
+  let data = null;
+  if (range) {
+    const query = { status: q.status, q: q.q, page: q.page, from: range.from, to: range.to };
+    data = await api('GET', `/api/orders?${new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString()}`);
+  }
   const set = (c) => go(hrefWith('/orders', { ...q, page: null, ...c }));
-  const tab = (v, l) => el('button', { type: 'button', 'aria-pressed': String(q.status === v), onclick: () => set({ status: v || null }) }, l);
+  const tab = (v, l) => el('button', { type: 'button', 'aria-pressed': String(q.status === v), onclick: () => set({ status: v || null, cr: null, m: null, from: null, to: null }) }, l);
   const search = el('input', { type: 'text', id: 'refsearch', value: q.q, maxlength: 6, class: 'mono', autocomplete: 'off' });
+
+  // Cancelled-date filter (only on the Cancelled tab)
+  let dateFilter = null;
+  if (cancelled) {
+    const cr = q.cr || 'month';
+    const rb = (v, l) => el('button', { type: 'button', 'aria-pressed': String(cr === v), onclick: () => set({ cr: v, m: null, from: null, to: null }) }, l);
+    const month = el('input', { type: 'month', id: 'cmonth', value: q.m || sastToday().slice(0, 7), max: sastToday().slice(0, 7) });
+    const fromI = el('input', { type: 'date', id: 'cfrom', value: q.from });
+    const toI = el('input', { type: 'date', id: 'cto', value: q.to });
+    dateFilter = el('div', { class: 'filters', style: null },
+      el('div', {}, el('div', { class: 'f muted' }, el('b', {}, 'Cancelled')),
+        el('div', { class: 'seg', role: 'group', 'aria-label': 'Cancelled date' },
+          rb('week', 'This week'), rb('month', 'This month'), rb('lastmonth', 'Last month'), rb('pick', 'Pick a month'), rb('custom', 'Custom range'), rb('all', 'All'))),
+      cr === 'pick' && el('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); set({ cr: 'pick', m: month.value }); } },
+        el('label', { class: 'f', for: 'cmonth' }, 'Month', month), el('button', { class: 'btn out', type: 'submit' }, 'Show')),
+      cr === 'custom' && el('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); set({ cr: 'custom', from: fromI.value, to: toI.value }); } },
+        el('label', { class: 'f', for: 'cfrom' }, 'From', fromI), el('label', { class: 'f', for: 'cto' }, 'To', toI),
+        el('button', { class: 'btn out', type: 'submit' }, 'Apply')));
+  }
+
+  const heads = cancelled
+    ? ['Order ref', 'Patient', 'Received', 'Cancelled on', 'Cancelled by', 'Reason cancelled', 'Service area', '']
+    : ['Order ref', 'Patient', 'Received', 'Status', 'Working time so far', 'Collection date', 'Service area', 'Reason for delay', ''];
+  const row = (r) => el('tr', {},
+    el('td', { class: 'mono' }, el('b', {}, r.reference)),
+    el('td', { class: 'num' }, r.patient),
+    el('td', { class: 'num' }, fmtDateTime(r.receivedAt)),
+    ...(cancelled
+      ? [el('td', { class: 'num' }, r.cancelledAt ? fmtDateTime(r.cancelledAt) : '—'), el('td', {}, r.cancelledBy || '—'),
+        el('td', { class: 'wrapcell' }, r.cancelReason || '—'), el('td', {}, r.serviceArea || '—')]
+      : [el('td', {}, pill(r.status, r.statusLabel)), el('td', { class: 'num' }, r.elapsedMinutes == null ? '—' : fmtDur(r.elapsedMinutes)),
+        el('td', { class: 'num' }, fmtDate(r.collectionDate)), el('td', {}, r.serviceArea || '—'),
+        el('td', { class: 'wrapcell' }, r.delayReason || el('span', { class: 'muted' }, '—'))]),
+    el('td', {}, el('a', { class: 'btn out sm', href: `#/order/${r.reference}` }, 'Open')));
+  const rangeText = cancelled && range && range.from
+    ? ` cancelled ${range.from === range.to ? fmtDate(range.from) : `${fmtDate(range.from)} to ${fmtDate(range.to)}`}`
+    : '';
+
   mount(shell('orders',
-    el('h1', {}, q.status === 'cancelled' ? 'Cancelled orders' : 'Active orders'),
-    el('p', { class: 'sub' }, q.status === 'cancelled'
-      ? 'Most recently cancelled first. Open an order to see who cancelled it, when and why.'
+    el('h1', {}, cancelled ? 'Cancelled orders' : 'Active orders'),
+    el('p', { class: 'sub' }, cancelled
+      ? 'Most recently cancelled first. Filter by date or month, and open an order to see the full history.'
       : 'Orders that are not collected or cancelled yet, oldest first. Open an order to change its status.'),
     el('div', { class: 'card filters' },
       el('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, tab('', 'All active'), tab('to_prepare', 'To prepare'), tab('preparing', 'Preparing'), tab('ready', 'Ready'), tab('not_collected', 'Not collected'), tab('cancelled', 'Cancelled')),
       el('form', { class: 'row', role: 'search', onsubmit: (e) => { e.preventDefault(); set({ q: search.value.trim().toUpperCase() }); } },
         el('label', { class: 'f', for: 'refsearch' }, 'Order reference', search), el('button', { class: 'btn out', type: 'submit' }, 'Search'))),
-    el('p', { class: 'count' }, el('b', { style: null }, data.total), ` ${data.total === 1 ? 'order' : 'orders'}`),
-    el('div', { class: 'tablewrap' }, el('table', {},
-      el('thead', {}, el('tr', {}, ['Order ref', 'Patient', 'Received', 'Status', 'Collection date', ''].map((h) => el('th', { scope: 'col' }, h)))),
-      el('tbody', {}, data.rows.length ? data.rows.map((r) => el('tr', {},
-        el('td', { class: 'mono' }, el('b', {}, r.reference)), el('td', { class: 'num' }, r.patient), el('td', { class: 'num' }, fmtDateTime(r.receivedAt)),
-        el('td', {}, pill(r.status, r.statusLabel)), el('td', { class: 'num' }, fmtDate(r.collectionDate)),
-        el('td', {}, el('a', { class: 'btn out sm', href: `#/order/${r.reference}` }, 'Open'))))
-        : el('tr', {}, el('td', { colspan: 6, class: 'empty' }, 'No orders here.'))))),
-    data.pages > 1 && el('div', { class: 'pager' },
-      el('button', { class: 'btn out sm', type: 'button', disabled: data.page <= 1, onclick: () => go(hrefWith('/orders', { ...q, page: data.page - 1 })) }, '← Previous'),
-      el('span', {}, `Page ${data.page} of ${data.pages}`),
-      el('button', { class: 'btn out sm', type: 'button', disabled: data.page >= data.pages, onclick: () => go(hrefWith('/orders', { ...q, page: data.page + 1 })) }, 'Next →'))));
+    dateFilter && el('div', { class: 'card' }, dateFilter),
+    !data
+      ? el('p', { class: 'muted' }, q.cr === 'pick' ? 'Choose a month, then press Show.' : 'Choose a start and end date, then press Apply.')
+      : el('div', {},
+        el('p', { class: 'count' }, el('b', { style: null }, data.total), ` ${cancelled ? 'cancelled ' : ''}${data.total === 1 ? 'order' : 'orders'}${rangeText}`),
+        slideTable(el('table', {},
+          el('thead', {}, el('tr', {}, heads.map((h) => el('th', { scope: 'col' }, h)))),
+          el('tbody', {}, data.rows.length ? data.rows.map(row)
+            : el('tr', {}, el('td', { colspan: heads.length, class: 'empty' }, cancelled ? 'No cancelled orders for this period.' : 'No orders here.'))))),
+        data.pages > 1 && el('div', { class: 'pager' },
+          el('button', { class: 'btn out sm', type: 'button', disabled: data.page <= 1, onclick: () => go(hrefWith('/orders', { ...q, page: data.page - 1 })) }, '← Previous'),
+          el('span', {}, `Page ${data.page} of ${data.pages}`),
+          el('button', { class: 'btn out sm', type: 'button', disabled: data.page >= data.pages, onclick: () => go(hrefWith('/orders', { ...q, page: data.page + 1 })) }, 'Next →')))));
 }
 
 // ---------- order details ----------
@@ -846,15 +931,6 @@ async function viewSettings() {
   const close = el('input', { type: 'time', id: 'close', value: s.close, required: true, disabled: !can });
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const dayBoxes = [1, 2, 3, 4, 5, 6, 0].map((d) => el('input', { type: 'checkbox', id: `d${d}`, value: d, checked: s.workDays.includes(d), disabled: !can }));
-  const hList = el('tbody');
-  const addHoliday = (h = { day: '', name: '' }) => {
-    const tr = el('tr', {},
-      el('td', {}, el('input', { type: 'date', value: h.day, 'aria-label': 'Holiday date', disabled: !can })),
-      el('td', {}, el('input', { type: 'text', value: h.name, maxlength: 60, 'aria-label': 'Holiday name', disabled: !can })),
-      el('td', {}, can && el('button', { class: 'btn link', type: 'button', onclick: () => tr.remove() }, 'Remove')));
-    hList.append(tr);
-  };
-  s.holidays.forEach(addHoliday);
   const box = el('div');
   mount(shell('settings',
     el('h1', {}, 'Settings'),
@@ -869,10 +945,6 @@ async function viewSettings() {
           targetMinutes: Math.round(hours * 60),
           open: open.value, close: close.value,
           workDays: dayBoxes.filter((b) => b.checked).map((b) => Number(b.value)),
-          holidays: [...hList.querySelectorAll('tr')].map((tr) => {
-            const [d, n] = tr.querySelectorAll('input');
-            return { day: d.value, name: n.value.trim() };
-          }).filter((h) => h.day || h.name),
         });
         flash = { kind: 'ok', text: 'Settings saved.' };
         render();
@@ -884,16 +956,11 @@ async function viewSettings() {
       el('label', { class: 'f', for: 'target' }, 'Target (working hours)', target)),
     el('div', { class: 'card' },
       el('h2', {}, 'Working hours'),
-      el('p', { class: 'muted' }, 'Only time inside these hours counts towards the target (South African time).'),
+      el('p', { class: 'muted' }, 'Only time inside these hours counts towards the target (South African time). South African public holidays are built in and never count as working time.'),
       el('div', { class: 'row' }, el('label', { class: 'f', for: 'open' }, 'Opens', open), el('label', { class: 'f', for: 'close' }, 'Closes', close)),
       el('p'),
       el('fieldset', { style: null }, el('legend', {}, 'Working days'),
         dayBoxes.map((b) => el('label', { for: b.id, style: null }, b, ` ${DAYS[Number(b.value)]}  `)))),
-    el('div', { class: 'card' },
-      el('h2', {}, 'Public holidays (no working time is counted)'),
-      el('p', { class: 'muted' }, 'Check this list every year against the official South African public holidays.'),
-      el('div', { class: 'tablewrap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Date'), el('th', {}, 'Name'), el('th', {}, ''))), hList)),
-      can && el('p', {}, el('button', { class: 'btn out sm', type: 'button', onclick: () => addHoliday() }, '+ Add a holiday'))),
     can && el('button', { class: 'btn pri', type: 'submit' }, 'Save settings'))));
 }
 

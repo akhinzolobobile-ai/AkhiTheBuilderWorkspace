@@ -248,6 +248,20 @@ td.z-ok { color: #0b7a52; font-weight: 700; } td.z-warn { color: #a86a00; font-w
 }
 @media (prefers-reduced-motion: reduce) { .pill-fill { transition: none; } }
 
+/* sliding tables: more detail columns, scrolled left and right */
+.slider { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.slidebar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 13px; }
+.slidebtn { width: 34px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--side); font-size: 13px; cursor: pointer; }
+.slidebtn:hover:not([disabled]) { background: var(--side-active); border-color: var(--side-active); color: #fff; }
+.slidebtn[disabled] { opacity: .35; cursor: default; }
+.tablewrap.slide { overflow-x: auto; scrollbar-width: auto; scrollbar-color: var(--side-active) #e3ece8; scroll-behavior: smooth; }
+.tablewrap.slide::-webkit-scrollbar { height: 12px; }
+.tablewrap.slide::-webkit-scrollbar-track { background: #e3ece8; border-radius: 0 0 12px 12px; }
+.tablewrap.slide::-webkit-scrollbar-thumb { background: var(--side-active); border-radius: 8px; border: 2px solid #e3ece8; }
+table.wide { min-width: 1080px; }
+table.wide th, table.wide td { white-space: nowrap; }
+table.wide td.wrapcell { white-space: normal; min-width: 220px; max-width: 320px; }
+
 /* filters */
 .filters { display: flex; flex-wrap: wrap; gap: 18px 26px; align-items: flex-end; }
 .seg { display: inline-flex; border: 1px solid #b9c4ca; border-radius: 9px; overflow: hidden; background: #fff; }

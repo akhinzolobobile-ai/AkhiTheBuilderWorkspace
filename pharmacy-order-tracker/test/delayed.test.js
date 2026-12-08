@@ -306,3 +306,48 @@ test('Cancelled KPI counts cancellations today and this week, and the cancelled 
     assert.equal((await s.get('/api/orders?status=collected')).status, 400, 'only active statuses and cancelled can be listed');
   } finally { await t.close(); }
 });
+
+test('Cancelled orders can be filtered by cancellation date and show who cancelled and why', async () => {
+  const t = await startTestApp();
+  try {
+    const at = (iso) => { t.clock.t = sast(iso); };
+    at('2026-10-05T08:00');
+    const s = t.client({ autoRelogin: true }); await s.login('a.staff');
+    const oct = await createOrder(s); await move(s, oct, 'to_prepare', 'cancelled', 'Duplicate order');
+    at('2026-11-10T09:00');
+    const nov = await createOrder(s); await move(s, nov, 'to_prepare', 'cancelled', 'Patient asked to cancel');
+    at('2026-12-01T09:00');
+    const dec = await createOrder(s); await move(s, dec, 'to_prepare', 'preparing'); await move(s, dec, 'preparing', 'cancelled', 'Script expired');
+    const refs = async (qs) => (await s.get(`/api/orders?status=cancelled${qs}`)).json.rows.map((r) => r.reference);
+    assert.deepEqual(await refs(''), [dec, nov, oct], 'all, newest first');
+    assert.deepEqual(await refs('&from=2026-11-01&to=2026-11-30'), [nov], 'one month');
+    assert.deepEqual(await refs('&from=2026-10-01&to=2026-11-30'), [nov, oct], 'custom range');
+    assert.deepEqual(await refs('&from=2026-12-01&to=2026-12-01'), [dec], 'single day');
+    const row = (await s.get('/api/orders?status=cancelled&from=2026-12-01&to=2026-12-31')).json.rows[0];
+    assert.equal(row.cancelReason, 'Script expired');
+    assert.equal(row.cancelledBy, 'a.staff');
+    assert.equal(row.cancelledAt, sast('2026-12-01T09:00'));
+    for (const bad of ['&from=2026-12-31&to=2026-12-01', '&from=2025-01-01&to=2026-12-31', '&from=2026-12-01', '&from=2026-02-30&to=2026-03-01']) {
+      assert.equal((await s.get(`/api/orders?status=cancelled${bad}`)).status, 400, bad);
+    }
+    assert.equal((await s.get('/api/orders?from=2026-12-01&to=2026-12-31')).status, 400, 'dates only on the cancelled list');
+    // Active list shows working time so far for open orders
+    at('2026-12-02T09:00');
+    const open = await createOrder(s);
+    at('2026-12-02T10:30');
+    assert.equal((await s.get('/api/orders')).json.rows.find((r) => r.reference === open).elapsedMinutes, 90);
+  } finally { await t.close(); }
+});
+
+test('Saving settings without holidays keeps the built-in public holidays', async () => {
+  const t = await startTestApp();
+  try {
+    const m = t.client(); await m.login('a.manager');
+    const before = (await m.get('/api/settings')).json.holidays.length;
+    assert.ok(before > 20);
+    assert.equal((await m.post('/api/settings', { targetMinutes: 300, open: '07:00', close: '16:00', workDays: [1, 2, 3, 4, 5] })).status, 200);
+    const after = (await m.get('/api/settings')).json;
+    assert.equal(after.targetMinutes, 300);
+    assert.equal(after.holidays.length, before);
+  } finally { await t.close(); }
+});

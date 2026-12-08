@@ -341,17 +341,35 @@ function handle(method, path, q, body) {
     requireUser();
     const status = q.get('status');
     const ref = (q.get('q') || '').toUpperCase();
-    const cancelledAt = (o) => Math.max(...state.events.filter((e) => e.order_id === o.id).map((e) => e.at));
+    const from = q.get('from'), to = q.get('to');
+    const lastEvent = (o, s) => state.events.filter((e) => e.order_id === o.id && (!s || (e.kind === 'status' && e.to_status === s))).sort((a, b) => b.at - a.at)[0];
+    const cancelledAt = (o) => lastEvent(o, 'cancelled')?.at ?? 0;
+    let fromMs = null, toMs = null;
+    if (from || to) {
+      if (status !== 'cancelled') throw new DemoError(400, 'Date filters are only for cancelled orders.');
+      if (!from || !to) throw new DemoError(400, 'Choose a start and end date.');
+      if (from > to) throw new DemoError(400, 'The start date must be on or before the end date.');
+      fromMs = sastDayStart(from); toMs = sastDayStart(to) + 86400000;
+      if (toMs - fromMs > 366 * 86400000) throw new DemoError(400, 'Choose a range of one year or less.');
+    }
+    const cal = calendar();
     const list = state.orders
       .filter((o) => (status ? o.status === status : ACTIVE.includes(o.status)) && (!ref || o.reference.startsWith(ref)))
+      .filter((o) => fromMs == null || (cancelledAt(o) >= fromMs && cancelledAt(o) < toMs))
       .sort((a, b) => (status === 'cancelled' ? cancelledAt(b) - cancelledAt(a) : a.received_at - b.received_at));
     const { p, size } = page(q);
     return {
       total: list.length, page: p, pageSize: size, pages: Math.max(1, Math.ceil(list.length / size)),
-      rows: list.slice((p - 1) * size, p * size).map((o) => ({
-        reference: o.reference, patient: maskedPatient(o.patient_name, o.file_number), receivedAt: o.received_at,
-        status: o.status, statusLabel: STATUS_LABEL[o.status], collectionDate: o.collection_date,
-      })),
+      rows: list.slice((p - 1) * size, p * size).map((o) => {
+        const c = o.status === 'cancelled' ? lastEvent(o, 'cancelled') : null;
+        return {
+          reference: o.reference, patient: maskedPatient(o.patient_name, o.file_number), receivedAt: o.received_at,
+          status: o.status, statusLabel: STATUS_LABEL[o.status], collectionDate: o.collection_date,
+          serviceArea: o.service_area, delayReason: o.delay_reason,
+          elapsedMinutes: ['to_prepare', 'preparing'].includes(o.status) ? minutes(workingMs(o.received_at, now, cal)) : null,
+          cancelledAt: c ? c.at : null, cancelledBy: c ? userName(c.user_id) : null, cancelReason: o.cancel_reason,
+        };
+      }),
     };
   }
 
@@ -426,7 +444,7 @@ function handle(method, path, q, body) {
     if (open == null || close == null || open >= close) throw new DemoError(400, 'Opening time must be before closing time.');
     if (!Array.isArray(body.workDays) || !body.workDays.length) throw new DemoError(400, 'Choose at least one working day.');
     Object.assign(state.settings, { target: body.targetMinutes, open, close, days: [...new Set(body.workDays)] });
-    state.holidays = (body.holidays || []).filter((h) => h.day);
+    if (Array.isArray(body.holidays)) state.holidays = body.holidays.filter((h) => h.day); // built-in list stays when not sent
     audit('settings_changed', `target ${body.targetMinutes} min; hours ${body.open}-${body.close}`);
     return { ok: true };
   }

@@ -9,9 +9,9 @@ import {
 } from './security.js';
 import { validate, ValidationError, REF_PATTERN, isRealIsoDate } from './validate.js';
 import {
-  STATUS_LABEL, TRANSITIONS, ACTIVE, delayedOrders, sortDelayed, resolveRange, maskedPatient, delayFacts, processingStats, periodRange,
+  STATUS_LABEL, TRANSITIONS, ACTIVE, delayedOrders, sortDelayed, resolveRange, maskedPatient, delayFacts, processingStats, periodRange, loadCalendar,
 } from './orders-core.js';
-import { sastMidnight, sastDate } from './workhours.js';
+import { sastMidnight, sastDate, sastDayStart, workingMs } from './workhours.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const COOKIE = 'pot_sid';
@@ -445,24 +445,46 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
     const q = validate(req.query, {
       status: { type: 'string', oneOf: [...ACTIVE, 'cancelled'] },
       q: { type: 'string', max: 6, label: 'Order reference' },
+      from: { type: 'date', label: 'Start date' },
+      to: { type: 'date', label: 'End date' },
       page: { type: 'int', min: 1, max: 100000 },
       pageSize: { type: 'int', min: 1, max: PAGE_MAX },
     });
     const { page: p, pageSize } = page(req.query);
-    const where = ['pharmacy_id = ?'];
+    const cancelled = q.status === 'cancelled';
+    const where = ['o.pharmacy_id = ?'];
     const params = [req.user.pharmacy_id];
     const statuses = q.status ? [q.status] : ACTIVE;
-    where.push(`status IN (${statuses.map(() => '?').join(',')})`);
+    where.push(`o.status IN (${statuses.map(() => '?').join(',')})`);
     params.push(...statuses);
     if (q.q) {
       const ref = q.q.toUpperCase();
       if (!/^[A-Z0-9]{1,6}$/.test(ref)) throw new ValidationError('Order references use only letters and numbers.');
-      where.push('reference LIKE ?');
+      where.push('o.reference LIKE ?');
       params.push(ref + '%');
     }
-    const total = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE ${where.join(' AND ')}`).get(...params).n;
-    const rows = db.prepare(`SELECT reference, patient_name, file_number, received_at, status, collection_date FROM orders WHERE ${where.join(' AND ')} ORDER BY ${q.status === 'cancelled' ? 'updated_at DESC, id DESC' : 'received_at ASC, id ASC'} LIMIT ? OFFSET ?`)
+    // Date filter: for cancelled orders only, on the day the order was cancelled (South African time)
+    if (q.from || q.to) {
+      if (!cancelled) throw new ValidationError('Date filters are only for cancelled orders.');
+      if (!q.from || !q.to) throw new ValidationError('Choose a start and end date.');
+      if (q.from > q.to) throw new ValidationError('The start date must be on or before the end date.');
+      const fromMs = sastDayStart(q.from);
+      const toMs = sastDayStart(q.to) + 86400000;
+      if (toMs - fromMs > 366 * 86400000) throw new ValidationError('Choose a range of one year or less.');
+      where.push('o.updated_at >= ? AND o.updated_at < ?');
+      params.push(fromMs, toMs);
+    }
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM orders o WHERE ${where.join(' AND ')}`).get(...params).n;
+    const rows = db.prepare(`
+      SELECT o.reference, o.patient_name, o.file_number, o.received_at, o.status, o.collection_date, o.service_area,
+             o.delay_reason, o.cancel_reason, o.updated_at,
+             (SELECT u.display_name FROM order_events e JOIN users u ON u.id = e.user_id
+              WHERE e.order_id = o.id AND e.kind = 'status' AND e.to_status = 'cancelled' ORDER BY e.at DESC LIMIT 1) AS cancelled_by
+      FROM orders o WHERE ${where.join(' AND ')}
+      ORDER BY ${cancelled ? 'o.updated_at DESC, o.id DESC' : 'o.received_at ASC, o.id ASC'} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (p - 1) * pageSize);
+    const cal = loadCalendar(db, req.user.pharmacy_id);
+    const t = now();
     res.json({
       total, page: p, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)),
       rows: rows.map((o) => ({
@@ -472,6 +494,13 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
         status: o.status,
         statusLabel: STATUS_LABEL[o.status],
         collectionDate: o.collection_date,
+        serviceArea: o.service_area,
+        delayReason: o.delay_reason,
+        // Working time so far, only while the order is still being worked on
+        elapsedMinutes: ['to_prepare', 'preparing'].includes(o.status) ? minutes(workingMs(o.received_at, t, cal)) : null,
+        cancelledAt: o.status === 'cancelled' ? o.updated_at : null,
+        cancelledBy: o.cancelled_by ?? null,
+        cancelReason: o.cancel_reason,
       })),
     });
   });
@@ -602,14 +631,14 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
       open: { type: 'string', required: true, max: 5, label: 'Opening time' },
       close: { type: 'string', required: true, max: 5, label: 'Closing time' },
       workDays: { type: 'array', required: true, max: 7, label: 'Working days' },
-      holidays: { type: 'array', required: true, max: 80, label: 'Public holidays' },
+      holidays: { type: 'array', max: 80, label: 'Public holidays' }, // optional: the built-in list stays when not sent
     });
     const open = toMinute(b.open);
     const close = toMinute(b.close);
     if (open == null || close == null || open >= close) throw new ValidationError('Opening time must be before closing time.');
     const days = [...new Set(b.workDays)];
     if (!days.length || days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new ValidationError('Choose at least one working day.');
-    const holidays = b.holidays.map((h) => validate(h, {
+    const holidays = b.holidays == null ? null : b.holidays.map((h) => validate(h, {
       day: { type: 'date', required: true, label: 'Holiday date' },
       name: { type: 'string', required: true, max: 60, label: 'Holiday name' },
     }));
@@ -617,11 +646,13 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
     transaction(db, () => {
       db.prepare('UPDATE settings SET target_minutes = ?, open_minute = ?, close_minute = ?, work_days = ?, updated_by = ?, updated_at = ? WHERE pharmacy_id = ?')
         .run(b.targetMinutes, open, close, days.sort().join(','), req.user.id, now(), req.user.pharmacy_id);
-      db.prepare('DELETE FROM holidays WHERE pharmacy_id = ?').run(req.user.pharmacy_id);
-      const add = db.prepare('INSERT OR REPLACE INTO holidays (pharmacy_id, day, name) VALUES (?, ?, ?)');
-      for (const h of holidays) add.run(req.user.pharmacy_id, h.day, h.name);
+      if (holidays) {
+        db.prepare('DELETE FROM holidays WHERE pharmacy_id = ?').run(req.user.pharmacy_id);
+        const add = db.prepare('INSERT OR REPLACE INTO holidays (pharmacy_id, day, name) VALUES (?, ?, ?)');
+        for (const h of holidays) add.run(req.user.pharmacy_id, h.day, h.name);
+      }
     });
-    audit(req, 'settings_changed', `target ${before.target_minutes ?? 'unset'}->${b.targetMinutes} min; hours ${b.open}-${b.close}; days ${days.join(',')}; ${holidays.length} holidays`);
+    audit(req, 'settings_changed', `target ${before.target_minutes ?? 'unset'}->${b.targetMinutes} min; hours ${b.open}-${b.close}; days ${days.join(',')}${holidays ? `; ${holidays.length} holidays` : ''}`);
     res.json({ ok: true });
   });
 
