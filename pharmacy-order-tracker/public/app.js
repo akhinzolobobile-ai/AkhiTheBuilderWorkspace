@@ -86,7 +86,6 @@ function shell(active, ...content) {
       link('#/dashboard', 'Dashboard', 'dashboard'),
       link('#/delayed', 'Delayed orders', 'delayed'),
       link('#/orders', 'Active orders', 'orders'),
-      link('#/new', 'Record an order', 'new'),
       role !== 'staff' && el('div', { class: 'navh' }, 'MANAGE'),
       role !== 'staff' && link('#/settings', 'Settings', 'settings'),
       role !== 'staff' && link('#/audit', 'Audit log', 'audit'),
@@ -838,47 +837,6 @@ async function viewOrder(ref) {
         el('td', { class: 'num' }, fmtDateTime(h.at)), el('td', {}, h.action), el('td', {}, h.by), el('td', {}, h.note || ''))))))));
 }
 
-// ---------- record an order ----------
-function viewNew() {
-  const f = {
-    patientName: el('input', { type: 'text', id: 'pn', maxlength: 100, required: true, autocomplete: 'off' }),
-    patientDob: el('input', { type: 'date', id: 'pd', required: true }),
-    fileNumber: el('input', { type: 'text', id: 'pf', maxlength: 20, autocomplete: 'off' }),
-    cellphone: el('input', { type: 'text', id: 'pc', maxlength: 20, inputmode: 'tel', autocomplete: 'off' }),
-    serviceArea: el('select', { id: 'sa' }, el('option', { value: '' }, '—'), ['Chronic', 'Outpatient', 'Other'].map((v) => el('option', { value: v }, v))),
-    collectionDate: el('input', { type: 'date', id: 'cd' }),
-  };
-  const box = el('div');
-  const btn = el('button', { class: 'btn pri', type: 'submit' }, 'Record order');
-  mount(shell('new',
-    el('h1', {}, 'Record an order'),
-    el('p', { class: 'sub' }, 'Record the order when you accept it. The server saves the received time; it cannot be typed or changed.'),
-    el('form', { class: 'card', onsubmit: async (e) => {
-      e.preventDefault();
-      btn.disabled = true;
-      const body = Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value.trim() || undefined]));
-      try {
-        const r = await api('POST', '/api/orders', body);
-        flash = { kind: 'ok', text: `Order ${r.reference} recorded as To prepare.` };
-        go(`#/order/${r.reference}`);
-      } catch (ex) {
-        if (ex.status !== 401) box.replaceChildren(message({ kind: 'err', text: ex.message }));
-        btn.disabled = false;
-      }
-    } },
-    box,
-    el('div', { class: 'grid2' },
-      el('label', { class: 'f', for: 'pn' }, 'Name and surname *', f.patientName),
-      el('label', { class: 'f', for: 'pd' }, 'Date of birth *', f.patientDob),
-      el('label', { class: 'f', for: 'pf' }, 'File number (LRTH / PMI)', f.fileNumber),
-      el('label', { class: 'f', for: 'pc' }, 'Cellphone', f.cellphone),
-      el('label', { class: 'f', for: 'sa' }, 'Service area', f.serviceArea),
-      el('label', { class: 'f', for: 'cd' }, 'Collection date', f.collectionDate)),
-    el('p', { class: 'muted' }, 'Check the name and date of birth against the WhatsApp message or appointment card. Do not record medicine names here.'),
-    btn)));
-  f.patientName.focus();
-}
-
 // ---------- settings ----------
 async function viewSettings() {
   const s = await api('GET', '/api/settings');
@@ -1051,7 +1009,6 @@ async function render() {
     if (path === '/delayed') return await viewDelayed(params);
     if (path === '/orders') return await viewOrders(params);
     if (path.startsWith('/order/')) return await viewOrder(decodeURIComponent(path.slice(7)));
-    if (path === '/new') return viewNew();
     if (path === '/account') return viewAccount();
     if (path === '/setup-2step') return await viewSetup2Step(false);
     if (path === '/settings' && role !== 'staff') return await viewSettings();

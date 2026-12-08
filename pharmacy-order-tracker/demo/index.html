@@ -8,7 +8,9 @@
 /* Layout: fixed sidebar + main column. Green / white / grey to sit next to NO-Q without copying it. */
 :root {
   --green: #0e6b5c; --green-2: #0b5a4d; --green-soft: #e3f1ec; --green-tint: #f2f8f6;
-  --ink: #17212b; --muted: #5d6873; --line: #d8dee3; --bg: #f3f5f6; --panel: #ffffff;
+  --ink: #17212b; --muted: #5d6873; --line: #dbe5e0; --bg: #eef4f1; --panel: #ffffff;
+  /* Deep pharmacy-green sidebar on a soft mint-grey page; cards stay white so the KPI and chart colours stand out */
+  --side: #0b3d34; --side-ink: #cfe5dd; --side-muted: #7fa99c; --side-active: #1d9e75; --side-line: rgba(255, 255, 255, .12);
   --red: #b42318; --red-soft: #fdecea; --amber: #8a5a00; --amber-soft: #fff1d6; --blue: #22407a; --blue-soft: #e1e8f5;
   --focus: #1d6fd6;
 }
@@ -22,20 +24,25 @@ button, input, select, textarea { font: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 .shell { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; }
-.side { background: #fff; border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 3px; position: sticky; top: 0; height: 100vh; }
+.side { background: var(--side); color: var(--side-ink); padding: 18px 12px; display: flex; flex-direction: column; gap: 3px; position: sticky; top: 0; height: 100vh; }
 .brand { display: flex; gap: 10px; align-items: center; font-weight: 700; line-height: 1.2; margin: 0 6px 16px; }
 .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--green); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
-.navh { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #8a949c; margin: 14px 10px 4px; }
-.nav { display: block; padding: 8px 12px; border-radius: 8px; color: #39444d; text-decoration: none; }
-.nav:hover { background: var(--green-tint); }
-.nav.on { background: var(--green-soft); color: var(--green); font-weight: 700; }
-.who { margin-top: auto; border-top: 1px solid var(--line); padding: 12px 8px 0; font-size: 13.5px; }
-.who b { display: block; }
+.side .brand { color: #fff; }
+.side .logo { background: var(--side-active); }
+.navh { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--side-muted); margin: 14px 10px 4px; }
+.nav { display: block; padding: 8px 12px; border-radius: 8px; color: var(--side-ink); text-decoration: none; }
+.nav:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.nav.on { background: var(--side-active); color: #fff; font-weight: 700; }
+.who { margin-top: auto; border-top: 1px solid var(--side-line); padding: 12px 8px 0; font-size: 13.5px; }
+.who b { display: block; color: #fff; }
+.who .muted { color: var(--side-muted); }
+.who .btn.link { color: #9fe1cb; }
+.side :focus-visible { outline-color: #9fe1cb; }
 .main { padding: 26px 32px 48px; min-width: 0; max-width: 1280px; }
 h1 { font-size: 28px; margin: 0 0 4px; line-height: 1.2; }
 h2 { font-size: 18px; margin: 0 0 10px; }
 .sub { color: var(--muted); margin: 0 0 18px; max-width: 75ch; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(11, 61, 52, .05); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
 .btn.pri { background: var(--green); color: #fff; } .btn.pri:hover { background: var(--green-2); }
@@ -76,7 +83,7 @@ textarea { resize: vertical; min-height: 70px; }
 
 /* "Right now": big quiet numbers, hairline dividers, one shape per step */
 /* Always one straight row of five. On narrow screens the row scrolls sideways inside itself. */
-.nowrow { display: grid; grid-template-columns: repeat(6, minmax(100px, 1fr)); background: #fff; border: 1px solid var(--line); border-radius: 18px; margin-bottom: 18px;
+.nowrow { display: grid; grid-template-columns: repeat(6, minmax(100px, 1fr)); background: #fff; border: 1px solid var(--line); border-radius: 18px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(11, 61, 52, .05);
   overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .ncell { scroll-snap-align: start; }
 .ncell { position: relative; display: flex; flex-direction: column; padding: 20px 22px 18px; color: inherit; text-decoration: none; border-left: 1px solid var(--line); transition: background .2s; }
@@ -150,10 +157,10 @@ a.ncell:hover .nshape { transform: rotate(-8deg) scale(1.08); }
 /* section headings and the period switcher */
 h2.section { font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin: 26px 0 10px; display: flex; align-items: center; gap: 12px; }
 h2.section::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.periodbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 12px 18px; background: linear-gradient(90deg, #eaf3ff, #f2f8f6); border-color: #cfdcef; }
+.periodbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 12px 18px; background: #fff; }
 .pnav { display: flex; align-items: center; gap: 12px; }
 .plabel { display: flex; flex-direction: column; align-items: center; min-width: 190px; line-height: 1.25; }
-.plabel b { font-size: 17px; color: #163e8c; }
+.plabel b { font-size: 17px; color: var(--side); }
 .plabel span { font-size: 13px; color: var(--muted); }
 .pcompare { margin-left: auto; font-size: 13px; }
 
@@ -1136,7 +1143,6 @@ function shell(active, ...content) {
       link('#/dashboard', 'Dashboard', 'dashboard'),
       link('#/delayed', 'Delayed orders', 'delayed'),
       link('#/orders', 'Active orders', 'orders'),
-      link('#/new', 'Record an order', 'new'),
       role !== 'staff' && el('div', { class: 'navh' }, 'MANAGE'),
       role !== 'staff' && link('#/settings', 'Settings', 'settings'),
       role !== 'staff' && link('#/audit', 'Audit log', 'audit'),
@@ -1888,47 +1894,6 @@ async function viewOrder(ref) {
         el('td', { class: 'num' }, fmtDateTime(h.at)), el('td', {}, h.action), el('td', {}, h.by), el('td', {}, h.note || ''))))))));
 }
 
-// ---------- record an order ----------
-function viewNew() {
-  const f = {
-    patientName: el('input', { type: 'text', id: 'pn', maxlength: 100, required: true, autocomplete: 'off' }),
-    patientDob: el('input', { type: 'date', id: 'pd', required: true }),
-    fileNumber: el('input', { type: 'text', id: 'pf', maxlength: 20, autocomplete: 'off' }),
-    cellphone: el('input', { type: 'text', id: 'pc', maxlength: 20, inputmode: 'tel', autocomplete: 'off' }),
-    serviceArea: el('select', { id: 'sa' }, el('option', { value: '' }, '—'), ['Chronic', 'Outpatient', 'Other'].map((v) => el('option', { value: v }, v))),
-    collectionDate: el('input', { type: 'date', id: 'cd' }),
-  };
-  const box = el('div');
-  const btn = el('button', { class: 'btn pri', type: 'submit' }, 'Record order');
-  mount(shell('new',
-    el('h1', {}, 'Record an order'),
-    el('p', { class: 'sub' }, 'Record the order when you accept it. The server saves the received time; it cannot be typed or changed.'),
-    el('form', { class: 'card', onsubmit: async (e) => {
-      e.preventDefault();
-      btn.disabled = true;
-      const body = Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value.trim() || undefined]));
-      try {
-        const r = await api('POST', '/api/orders', body);
-        flash = { kind: 'ok', text: `Order ${r.reference} recorded as To prepare.` };
-        go(`#/order/${r.reference}`);
-      } catch (ex) {
-        if (ex.status !== 401) box.replaceChildren(message({ kind: 'err', text: ex.message }));
-        btn.disabled = false;
-      }
-    } },
-    box,
-    el('div', { class: 'grid2' },
-      el('label', { class: 'f', for: 'pn' }, 'Name and surname *', f.patientName),
-      el('label', { class: 'f', for: 'pd' }, 'Date of birth *', f.patientDob),
-      el('label', { class: 'f', for: 'pf' }, 'File number (LRTH / PMI)', f.fileNumber),
-      el('label', { class: 'f', for: 'pc' }, 'Cellphone', f.cellphone),
-      el('label', { class: 'f', for: 'sa' }, 'Service area', f.serviceArea),
-      el('label', { class: 'f', for: 'cd' }, 'Collection date', f.collectionDate)),
-    el('p', { class: 'muted' }, 'Check the name and date of birth against the WhatsApp message or appointment card. Do not record medicine names here.'),
-    btn)));
-  f.patientName.focus();
-}
-
 // ---------- settings ----------
 async function viewSettings() {
   const s = await api('GET', '/api/settings');
@@ -2101,7 +2066,6 @@ async function render() {
     if (path === '/delayed') return await viewDelayed(params);
     if (path === '/orders') return await viewOrders(params);
     if (path.startsWith('/order/')) return await viewOrder(decodeURIComponent(path.slice(7)));
-    if (path === '/new') return viewNew();
     if (path === '/account') return viewAccount();
     if (path === '/setup-2step') return await viewSetup2Step(false);
     if (path === '/settings' && role !== 'staff') return await viewSettings();
