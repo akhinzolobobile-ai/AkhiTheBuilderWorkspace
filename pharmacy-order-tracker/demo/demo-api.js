@@ -163,6 +163,13 @@ function seedData() {
   addOrder({}, now - 35 * MIN, 1);
   const dup = addOrder({}, Math.min(Math.max(today + cal.open * MIN, now - 3 * H), now - 60 * MIN), 1);
   moveOrder(dup, 'cancelled', Math.min(dup.received_at + 40 * MIN, now - 15 * MIN), 1, 'Duplicate order');
+  for (const days of [16, 21]) {
+    const received = sastMidnight(now) - days * 86400000 + 8 * H;
+    const o = addOrder({}, received, 1);
+    moveOrder(o, 'preparing', received + 30 * MIN, 1);
+    moveOrder(o, 'ready', received + 2 * H, 1);
+    if (days === 21) moveOrder(o, 'not_collected', received + 50 * H, 1);
+  }
   for (const [back, status] of [[1, 'ready'], [0, 'ready'], [2, 'not_collected']]) {
     const received = Math.min(workingDayBack(back, cal) + 8 * H, now - 3 * H);
     const o = addOrder({}, received, 1);
@@ -215,6 +222,12 @@ function statsFor({ fromMs, toMs }) {
   };
 }
 const minutes = (ms) => (ms == null ? null : Math.floor(ms / MIN));
+const ON_SHELF_DEMO = ['ready', 'not_collected'];
+/** When the order was first marked ready. */
+const readyAt = (o) => {
+  const t = state.events.filter((e) => e.order_id === o.id && e.kind === 'status' && e.to_status === 'ready').map((e) => e.at);
+  return t.length ? Math.min(...t) : null;
+};
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const userName = (id) => state.users.find((u) => u.id === id)?.display_name ?? '—';
 const ROLES = { staff: 1, manager: 2, admin: 3 };
@@ -272,19 +285,21 @@ function handle(method, path, q, body) {
     const dToday = delayedRows(resolveRange('today', null, null, now), now);
     const d30 = delayedRows(resolveRange('30d', null, null, now), now);
     const all = delayedRows({}, now).rows;
+    const shelf = state.orders.filter((o) => ON_SHELF_DEMO.includes(o.status));
+    const overdue = shelf.filter((o) => (readyAt(o) ?? Infinity) < now - 14 * 86400000).length;
     const inStatus = (s) => all.filter((o) => o.status === s).length;
     return {
       breakdown: [
         { key: 'to_prepare', label: 'To prepare (on time)', count: count('to_prepare') - inStatus('to_prepare') },
         { key: 'delayed', label: 'Delayed', count: all.length },
         { key: 'preparing', label: 'Preparing (on time)', count: count('preparing') - inStatus('preparing') },
-        { key: 'ready', label: 'Ready for collection', count: count('ready') },
-        { key: 'not_collected', label: 'Not collected', count: count('not_collected') },
+        { key: 'ready', label: 'Ready for collection (14 days or less)', count: shelf.length - overdue },
+        { key: 'not_collected', label: 'Not collected (over 14 days)', count: overdue },
       ],
       processingToday: statsFor(resolveRange('today', null, null, now)),
       toPrepare: count('to_prepare'),
       preparing: count('preparing'),
-      onShelf: count('ready') + count('not_collected'),
+      onShelf: shelf.length, shelfOverdue: overdue, shelfHoldDays: 14,
       collectedToday,
       cancelled: (() => {
         const week = periodRange('week', 0, now);
@@ -340,6 +355,8 @@ function handle(method, path, q, body) {
   if (method === 'GET' && path === '/api/orders') {
     requireUser();
     const status = q.get('status');
+    const uncollected = status === 'uncollected';
+    const cutoff = now - 14 * 86400000;
     const ref = (q.get('q') || '').toUpperCase();
     const from = q.get('from'), to = q.get('to');
     const lastEvent = (o, s) => state.events.filter((e) => e.order_id === o.id && (!s || (e.kind === 'status' && e.to_status === s))).sort((a, b) => b.at - a.at)[0];
@@ -354,9 +371,10 @@ function handle(method, path, q, body) {
     }
     const cal = calendar();
     const list = state.orders
-      .filter((o) => (status ? o.status === status : ACTIVE.includes(o.status)) && (!ref || o.reference.startsWith(ref)))
+      .filter((o) => (uncollected ? ON_SHELF_DEMO.includes(o.status) && (readyAt(o) ?? Infinity) < cutoff
+        : status ? o.status === status : ACTIVE.includes(o.status)) && (!ref || o.reference.startsWith(ref)))
       .filter((o) => fromMs == null || (cancelledAt(o) >= fromMs && cancelledAt(o) < toMs))
-      .sort((a, b) => (status === 'cancelled' ? cancelledAt(b) - cancelledAt(a) : a.received_at - b.received_at));
+      .sort((a, b) => (status === 'cancelled' ? cancelledAt(b) - cancelledAt(a) : uncollected ? readyAt(a) - readyAt(b) : a.received_at - b.received_at));
     const { p, size } = page(q);
     return {
       total: list.length, page: p, pageSize: size, pages: Math.max(1, Math.ceil(list.length / size)),
@@ -366,6 +384,8 @@ function handle(method, path, q, body) {
           reference: o.reference, patient: maskedPatient(o.patient_name, o.file_number), receivedAt: o.received_at,
           status: o.status, statusLabel: STATUS_LABEL[o.status], collectionDate: o.collection_date,
           serviceArea: o.service_area, delayReason: o.delay_reason,
+          readyAt: ON_SHELF_DEMO.includes(o.status) ? readyAt(o) : null,
+          daysOnShelf: ON_SHELF_DEMO.includes(o.status) && readyAt(o) ? Math.floor((now - readyAt(o)) / 86400000) : null,
           elapsedMinutes: ['to_prepare', 'preparing'].includes(o.status) ? minutes(workingMs(o.received_at, now, cal)) : null,
           cancelledAt: c ? c.at : null, cancelledBy: c ? userName(c.user_id) : null, cancelReason: o.cancel_reason,
         };

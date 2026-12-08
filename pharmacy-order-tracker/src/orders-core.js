@@ -22,6 +22,19 @@ export const TRANSITIONS = {
 };
 
 export const ACTIVE = ['to_prepare', 'preparing', 'ready', 'not_collected'];
+
+// "Not collected": on the shelf (Ready for collection or Not collected) for more than 14 days since the order was
+// first marked ready. These orders should be cancelled or taken off the shelf.
+export const SHELF_HOLD_DAYS = 14;
+export const ON_SHELF = ['ready', 'not_collected'];
+export const READY_AT_SQL = "(SELECT MIN(e.at) FROM order_events e WHERE e.order_id = o.id AND e.kind = 'status' AND e.to_status = 'ready')";
+export const shelfCutoff = (now) => now - SHELF_HOLD_DAYS * 86400000;
+
+export function shelfCounts(db, pharmacyId, now) {
+  const r = db.prepare(`SELECT COUNT(*) AS onShelf, SUM(CASE WHEN ${READY_AT_SQL} < ? THEN 1 ELSE 0 END) AS overdue
+    FROM orders o WHERE o.pharmacy_id = ? AND o.status IN ('ready', 'not_collected')`).get(shelfCutoff(now), pharmacyId);
+  return { onShelf: r.onShelf, overdue: r.overdue ?? 0 };
+}
 export const DELAY_CANDIDATES = ['to_prepare', 'preparing']; // received, not yet ready, not cancelled
 
 export function loadCalendar(db, pharmacyId) {

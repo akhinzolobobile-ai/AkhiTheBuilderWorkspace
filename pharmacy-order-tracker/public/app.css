@@ -89,6 +89,7 @@ a.ncell:hover .nshape { transform: rotate(-8deg) scale(1.08); }
 .nsub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .n-delayed .nnum, .n-delayed .nlabel { color: #c0281c; }
 .n-delayed .nsub { color: #c0281c; font-weight: 600; }
+.ncell.overdue .nsub { color: #c0281c; font-weight: 700; }
 .n-delayed { background: linear-gradient(180deg, #fff6f5, #ffffff 70%); }
 .ncell.hot .nshape { animation: nudge 2.6s ease-in-out infinite; }
 @keyframes nudge { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.12); } 90% { transform: scale(0.96); } }

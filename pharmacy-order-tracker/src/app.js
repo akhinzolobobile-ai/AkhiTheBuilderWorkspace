@@ -10,6 +10,7 @@ import {
 import { validate, ValidationError, REF_PATTERN, isRealIsoDate } from './validate.js';
 import {
   STATUS_LABEL, TRANSITIONS, ACTIVE, delayedOrders, sortDelayed, resolveRange, maskedPatient, delayFacts, processingStats, periodRange, loadCalendar,
+  ON_SHELF, READY_AT_SQL, SHELF_HOLD_DAYS, shelfCutoff, shelfCounts,
 } from './orders-core.js';
 import { sastMidnight, sastDate, sastDayStart, workingMs } from './workhours.js';
 
@@ -345,20 +346,23 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
     // Pie chart: every open order in exactly one slice. "Delayed" uses the same rule as the list,
     // over all received dates, and is taken out of To prepare / Preparing so the slices add up.
     const delayedAll = delayedOrders(db, pid, {}, t).rows;
+    const shelf = shelfCounts(db, pid, t);
     const delayedIn = (s) => delayedAll.filter((o) => o.status === s).length;
     const breakdown = [
       { key: 'to_prepare', label: 'To prepare (on time)', count: counts.to_prepare - delayedIn('to_prepare') },
       { key: 'delayed', label: 'Delayed', count: delayedAll.length },
       { key: 'preparing', label: 'Preparing (on time)', count: counts.preparing - delayedIn('preparing') },
-      { key: 'ready', label: 'Ready for collection', count: counts.ready },
-      { key: 'not_collected', label: 'Not collected', count: counts.not_collected },
+      { key: 'ready', label: `Ready for collection (${SHELF_HOLD_DAYS} days or less)`, count: shelf.onShelf - shelf.overdue },
+      { key: 'not_collected', label: `Not collected (over ${SHELF_HOLD_DAYS} days)`, count: shelf.overdue },
     ];
     res.json({
       breakdown,
       processingToday: processingStats(db, pid, resolveRange('today', null, null, t)),
       toPrepare: counts.to_prepare,
       preparing: counts.preparing,
-      onShelf: counts.ready + counts.not_collected,
+      onShelf: shelf.onShelf,
+      shelfOverdue: shelf.overdue,
+      shelfHoldDays: SHELF_HOLD_DAYS,
       collectedToday,
       cancelled,
       delayed: { configured: delayedToday.configured, today: delayedToday.rows.length, last30: delayed30.rows.length, targetMinutes: minutes(delayedToday.targetMs) },
@@ -443,7 +447,7 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
   // ---------- orders ----------
   api.get('/orders', guard(), (req, res) => {
     const q = validate(req.query, {
-      status: { type: 'string', oneOf: [...ACTIVE, 'cancelled'] },
+      status: { type: 'string', oneOf: [...ACTIVE, 'cancelled', 'uncollected'] },
       q: { type: 'string', max: 6, label: 'Order reference' },
       from: { type: 'date', label: 'Start date' },
       to: { type: 'date', label: 'End date' },
@@ -454,9 +458,14 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
     const cancelled = q.status === 'cancelled';
     const where = ['o.pharmacy_id = ?'];
     const params = [req.user.pharmacy_id];
-    const statuses = q.status ? [q.status] : ACTIVE;
+    const uncollected = q.status === 'uncollected'; // on the shelf for more than the hold period
+    const statuses = uncollected ? ON_SHELF : q.status ? [q.status] : ACTIVE;
     where.push(`o.status IN (${statuses.map(() => '?').join(',')})`);
     params.push(...statuses);
+    if (uncollected) {
+      where.push(`${READY_AT_SQL} < ?`); // strictly more than the hold period
+      params.push(shelfCutoff(now()));
+    }
     if (q.q) {
       const ref = q.q.toUpperCase();
       if (!/^[A-Z0-9]{1,6}$/.test(ref)) throw new ValidationError('Order references use only letters and numbers.');
@@ -477,11 +486,11 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
     const total = db.prepare(`SELECT COUNT(*) AS n FROM orders o WHERE ${where.join(' AND ')}`).get(...params).n;
     const rows = db.prepare(`
       SELECT o.reference, o.patient_name, o.file_number, o.received_at, o.status, o.collection_date, o.service_area,
-             o.delay_reason, o.cancel_reason, o.updated_at,
+             o.delay_reason, o.cancel_reason, o.updated_at, ${READY_AT_SQL} AS ready_at,
              (SELECT u.display_name FROM order_events e JOIN users u ON u.id = e.user_id
               WHERE e.order_id = o.id AND e.kind = 'status' AND e.to_status = 'cancelled' ORDER BY e.at DESC LIMIT 1) AS cancelled_by
       FROM orders o WHERE ${where.join(' AND ')}
-      ORDER BY ${cancelled ? 'o.updated_at DESC, o.id DESC' : 'o.received_at ASC, o.id ASC'} LIMIT ? OFFSET ?`)
+      ORDER BY ${cancelled ? 'o.updated_at DESC, o.id DESC' : uncollected ? 'ready_at ASC, o.id ASC' : 'o.received_at ASC, o.id ASC'} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (p - 1) * pageSize);
     const cal = loadCalendar(db, req.user.pharmacy_id);
     const t = now();
@@ -498,6 +507,8 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
         delayReason: o.delay_reason,
         // Working time so far, only while the order is still being worked on
         elapsedMinutes: ['to_prepare', 'preparing'].includes(o.status) ? minutes(workingMs(o.received_at, t, cal)) : null,
+        readyAt: ON_SHELF.includes(o.status) ? o.ready_at : null,
+        daysOnShelf: ON_SHELF.includes(o.status) && o.ready_at ? Math.floor((t - o.ready_at) / 86400000) : null,
         cancelledAt: o.status === 'cancelled' ? o.updated_at : null,
         cancelledBy: o.cancelled_by ?? null,
         cancelReason: o.cancel_reason,

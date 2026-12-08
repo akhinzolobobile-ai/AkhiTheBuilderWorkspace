@@ -351,3 +351,37 @@ test('Saving settings without holidays keeps the built-in public holidays', asyn
     assert.equal(after.holidays.length, before);
   } finally { await t.close(); }
 });
+
+test('Not collected counts only orders on the shelf for more than 14 days since they were marked ready', async () => {
+  const t = await startTestApp();
+  try {
+    const at = (iso) => { t.clock.t = sast(iso); };
+    at('2026-11-02T08:00');
+    const s = t.client({ autoRelogin: true }); await s.login('a.staff');
+    const toShelf = async () => { const r = await createOrder(s); await move(s, r, 'to_prepare', 'preparing'); await move(s, r, 'preparing', 'ready'); return r; };
+    const old = await toShelf(); // ready 2 Nov 08:00
+    const oldNc = await toShelf(); await move(s, oldNc, 'ready', 'not_collected'); // also ready 2 Nov
+    const collected = await toShelf(); await move(s, collected, 'ready', 'collected'); // gone from the shelf
+    at('2026-11-20T08:00');
+    const fresh = await toShelf(); // ready 20 Nov: 14 days later is 4 Dec
+    at('2026-12-04T08:00'); // fresh is exactly 14 days: not counted yet
+    let d = (await s.get('/api/dashboard')).json;
+    const slice = (k) => d.breakdown.find((x) => x.key === k).count;
+    assert.equal(d.onShelf, 3);
+    assert.equal(d.shelfOverdue, 2);
+    assert.equal(slice('not_collected'), 2);
+    assert.equal(slice('ready'), 1);
+    const list = (await s.get('/api/orders?status=uncollected')).json;
+    assert.deepEqual(list.rows.map((r) => r.reference).sort(), [old, oldNc].sort());
+    assert.equal(list.rows[0].daysOnShelf, 32);
+    assert.ok(!list.rows.some((r) => r.reference === collected || r.reference === fresh));
+    at('2026-12-04T08:01'); // now past 14 days
+    d = (await s.get('/api/dashboard')).json;
+    assert.equal(d.shelfOverdue, 3);
+    // Cancelling an overdue order takes it out of the count
+    await move(s, old, 'ready', 'cancelled', 'Not collected after 14 days');
+    d = (await s.get('/api/dashboard')).json;
+    assert.equal(d.shelfOverdue, 2);
+    assert.equal(d.breakdown.reduce((n, x) => n + x.count, 0), (await s.get('/api/orders?pageSize=100')).json.total, 'pie still adds up');
+  } finally { await t.close(); }
+});

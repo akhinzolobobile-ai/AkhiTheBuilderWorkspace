@@ -96,6 +96,7 @@ a.ncell:hover .nshape { transform: rotate(-8deg) scale(1.08); }
 .nsub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .n-delayed .nnum, .n-delayed .nlabel { color: #c0281c; }
 .n-delayed .nsub { color: #c0281c; font-weight: 600; }
+.ncell.overdue .nsub { color: #c0281c; font-weight: 700; }
 .n-delayed { background: linear-gradient(180deg, #fff6f5, #ffffff 70%); }
 .ncell.hot .nshape { animation: nudge 2.6s ease-in-out infinite; }
 @keyframes nudge { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.12); } 90% { transform: scale(0.96); } }
@@ -399,6 +400,19 @@ const TRANSITIONS = {
 };
 
 const ACTIVE = ['to_prepare', 'preparing', 'ready', 'not_collected'];
+
+// "Not collected": on the shelf (Ready for collection or Not collected) for more than 14 days since the order was
+// first marked ready. These orders should be cancelled or taken off the shelf.
+const SHELF_HOLD_DAYS = 14;
+const ON_SHELF = ['ready', 'not_collected'];
+const READY_AT_SQL = "(SELECT MIN(e.at) FROM order_events e WHERE e.order_id = o.id AND e.kind = 'status' AND e.to_status = 'ready')";
+const shelfCutoff = (now) => now - SHELF_HOLD_DAYS * 86400000;
+
+function shelfCounts(db, pharmacyId, now) {
+  const r = db.prepare(`SELECT COUNT(*) AS onShelf, SUM(CASE WHEN ${READY_AT_SQL} < ? THEN 1 ELSE 0 END) AS overdue
+    FROM orders o WHERE o.pharmacy_id = ? AND o.status IN ('ready', 'not_collected')`).get(shelfCutoff(now), pharmacyId);
+  return { onShelf: r.onShelf, overdue: r.overdue ?? 0 };
+}
 const DELAY_CANDIDATES = ['to_prepare', 'preparing']; // received, not yet ready, not cancelled
 
 function loadCalendar(db, pharmacyId) {
@@ -733,6 +747,13 @@ function seedData() {
   addOrder({}, now - 35 * MIN, 1);
   const dup = addOrder({}, Math.min(Math.max(today + cal.open * MIN, now - 3 * H), now - 60 * MIN), 1);
   moveOrder(dup, 'cancelled', Math.min(dup.received_at + 40 * MIN, now - 15 * MIN), 1, 'Duplicate order');
+  for (const days of [16, 21]) {
+    const received = sastMidnight(now) - days * 86400000 + 8 * H;
+    const o = addOrder({}, received, 1);
+    moveOrder(o, 'preparing', received + 30 * MIN, 1);
+    moveOrder(o, 'ready', received + 2 * H, 1);
+    if (days === 21) moveOrder(o, 'not_collected', received + 50 * H, 1);
+  }
   for (const [back, status] of [[1, 'ready'], [0, 'ready'], [2, 'not_collected']]) {
     const received = Math.min(workingDayBack(back, cal) + 8 * H, now - 3 * H);
     const o = addOrder({}, received, 1);
@@ -785,6 +806,12 @@ function statsFor({ fromMs, toMs }) {
   };
 }
 const minutes = (ms) => (ms == null ? null : Math.floor(ms / MIN));
+const ON_SHELF_DEMO = ['ready', 'not_collected'];
+/** When the order was first marked ready. */
+const readyAt = (o) => {
+  const t = state.events.filter((e) => e.order_id === o.id && e.kind === 'status' && e.to_status === 'ready').map((e) => e.at);
+  return t.length ? Math.min(...t) : null;
+};
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const userName = (id) => state.users.find((u) => u.id === id)?.display_name ?? '—';
 const ROLES = { staff: 1, manager: 2, admin: 3 };
@@ -842,19 +869,21 @@ function handle(method, path, q, body) {
     const dToday = delayedRows(resolveRange('today', null, null, now), now);
     const d30 = delayedRows(resolveRange('30d', null, null, now), now);
     const all = delayedRows({}, now).rows;
+    const shelf = state.orders.filter((o) => ON_SHELF_DEMO.includes(o.status));
+    const overdue = shelf.filter((o) => (readyAt(o) ?? Infinity) < now - 14 * 86400000).length;
     const inStatus = (s) => all.filter((o) => o.status === s).length;
     return {
       breakdown: [
         { key: 'to_prepare', label: 'To prepare (on time)', count: count('to_prepare') - inStatus('to_prepare') },
         { key: 'delayed', label: 'Delayed', count: all.length },
         { key: 'preparing', label: 'Preparing (on time)', count: count('preparing') - inStatus('preparing') },
-        { key: 'ready', label: 'Ready for collection', count: count('ready') },
-        { key: 'not_collected', label: 'Not collected', count: count('not_collected') },
+        { key: 'ready', label: 'Ready for collection (14 days or less)', count: shelf.length - overdue },
+        { key: 'not_collected', label: 'Not collected (over 14 days)', count: overdue },
       ],
       processingToday: statsFor(resolveRange('today', null, null, now)),
       toPrepare: count('to_prepare'),
       preparing: count('preparing'),
-      onShelf: count('ready') + count('not_collected'),
+      onShelf: shelf.length, shelfOverdue: overdue, shelfHoldDays: 14,
       collectedToday,
       cancelled: (() => {
         const week = periodRange('week', 0, now);
@@ -910,6 +939,8 @@ function handle(method, path, q, body) {
   if (method === 'GET' && path === '/api/orders') {
     requireUser();
     const status = q.get('status');
+    const uncollected = status === 'uncollected';
+    const cutoff = now - 14 * 86400000;
     const ref = (q.get('q') || '').toUpperCase();
     const from = q.get('from'), to = q.get('to');
     const lastEvent = (o, s) => state.events.filter((e) => e.order_id === o.id && (!s || (e.kind === 'status' && e.to_status === s))).sort((a, b) => b.at - a.at)[0];
@@ -924,9 +955,10 @@ function handle(method, path, q, body) {
     }
     const cal = calendar();
     const list = state.orders
-      .filter((o) => (status ? o.status === status : ACTIVE.includes(o.status)) && (!ref || o.reference.startsWith(ref)))
+      .filter((o) => (uncollected ? ON_SHELF_DEMO.includes(o.status) && (readyAt(o) ?? Infinity) < cutoff
+        : status ? o.status === status : ACTIVE.includes(o.status)) && (!ref || o.reference.startsWith(ref)))
       .filter((o) => fromMs == null || (cancelledAt(o) >= fromMs && cancelledAt(o) < toMs))
-      .sort((a, b) => (status === 'cancelled' ? cancelledAt(b) - cancelledAt(a) : a.received_at - b.received_at));
+      .sort((a, b) => (status === 'cancelled' ? cancelledAt(b) - cancelledAt(a) : uncollected ? readyAt(a) - readyAt(b) : a.received_at - b.received_at));
     const { p, size } = page(q);
     return {
       total: list.length, page: p, pageSize: size, pages: Math.max(1, Math.ceil(list.length / size)),
@@ -936,6 +968,8 @@ function handle(method, path, q, body) {
           reference: o.reference, patient: maskedPatient(o.patient_name, o.file_number), receivedAt: o.received_at,
           status: o.status, statusLabel: STATUS_LABEL[o.status], collectionDate: o.collection_date,
           serviceArea: o.service_area, delayReason: o.delay_reason,
+          readyAt: ON_SHELF_DEMO.includes(o.status) ? readyAt(o) : null,
+          daysOnShelf: ON_SHELF_DEMO.includes(o.status) && readyAt(o) ? Math.floor((now - readyAt(o)) / 86400000) : null,
           elapsedMinutes: ['to_prepare', 'preparing'].includes(o.status) ? minutes(workingMs(o.received_at, now, cal)) : null,
           cancelledAt: c ? c.at : null, cancelledBy: c ? userName(c.user_id) : null, cancelReason: o.cancel_reason,
         };
@@ -1724,7 +1758,9 @@ function nowSection(d) {
     delayed,
     cell('to_prepare', d.toPrepare, 'To prepare', 'Recorded, not started', hrefWith('/orders', { status: 'to_prepare' })),
     cell('preparing', d.preparing, 'Preparing', 'Being prepared now', hrefWith('/orders', { status: 'preparing' })),
-    cell('shelf', d.onShelf, 'On the shelf', 'Ready or not collected', hrefWith('/orders', { status: 'ready' })),
+    d.shelfOverdue
+      ? cell('shelf', d.onShelf, 'On the shelf', `${d.shelfOverdue} over ${d.shelfHoldDays} days →`, hrefWith('/orders', { status: 'uncollected' }), ' overdue')
+      : cell('shelf', d.onShelf, 'On the shelf', `None over ${d.shelfHoldDays} days`, hrefWith('/orders', { status: 'ready' })),
     cell('collected', d.collectedToday, 'Collected today', 'Handed over today', null),
     cell('cancelled', d.cancelled.today, 'Cancelled today', `${d.cancelled.thisWeek} this week →`, hrefWith('/orders', { status: 'cancelled' })));
 }
@@ -1878,6 +1914,7 @@ async function viewOrders(params) {
   const q = { status: params.get('status') || '', q: params.get('q') || '', page: params.get('page') || '1',
     cr: params.get('cr') || '', m: params.get('m') || '', from: params.get('from') || '', to: params.get('to') || '' };
   const cancelled = q.status === 'cancelled';
+  const uncollected = q.status === 'uncollected';
   const range = cancelled ? cancelledRange(q) : {};
   let data = null;
   if (range) {
@@ -1909,12 +1946,18 @@ async function viewOrders(params) {
 
   const heads = cancelled
     ? ['Order ref', 'Patient', 'Received', 'Cancelled on', 'Cancelled by', 'Reason cancelled', 'Service area', '']
-    : ['Order ref', 'Patient', 'Received', 'Status', 'Working time so far', 'Collection date', 'Service area', 'Reason for delay', ''];
+    : uncollected
+      ? ['Order ref', 'Patient', 'Received', 'Ready since', 'Days on the shelf', 'Status', 'Collection date', 'Service area', '']
+      : ['Order ref', 'Patient', 'Received', 'Status', 'Working time so far', 'Collection date', 'Service area', 'Reason for delay', ''];
   const row = (r) => el('tr', {},
     el('td', { class: 'mono' }, el('b', {}, r.reference)),
     el('td', { class: 'num' }, r.patient),
     el('td', { class: 'num' }, fmtDateTime(r.receivedAt)),
-    ...(cancelled
+    ...(uncollected
+      ? [el('td', { class: 'num' }, r.readyAt ? fmtDateTime(r.readyAt) : '—'),
+        el('td', { class: 'num over' }, r.daysOnShelf == null ? '—' : `${r.daysOnShelf} days`),
+        el('td', {}, pill(r.status, r.statusLabel)), el('td', { class: 'num' }, fmtDate(r.collectionDate)), el('td', {}, r.serviceArea || '—')]
+      : cancelled
       ? [el('td', { class: 'num' }, r.cancelledAt ? fmtDateTime(r.cancelledAt) : '—'), el('td', {}, r.cancelledBy || '—'),
         el('td', { class: 'wrapcell' }, r.cancelReason || '—'), el('td', {}, r.serviceArea || '—')]
       : [el('td', {}, pill(r.status, r.statusLabel)), el('td', { class: 'num' }, r.elapsedMinutes == null ? '—' : fmtDur(r.elapsedMinutes)),
@@ -1926,12 +1969,14 @@ async function viewOrders(params) {
     : '';
 
   mount(shell('orders',
-    el('h1', {}, cancelled ? 'Cancelled orders' : 'Active orders'),
+    el('h1', {}, cancelled ? 'Cancelled orders' : uncollected ? 'Not collected' : 'Active orders'),
     el('p', { class: 'sub' }, cancelled
       ? 'Most recently cancelled first. Filter by date or month, and open an order to see the full history.'
-      : 'Orders that are not collected or cancelled yet, oldest first. Open an order to change its status.'),
+      : uncollected
+        ? 'Orders on the shelf for more than 14 days since they were marked ready, longest first. Cancel them or take them off the shelf.'
+        : 'Orders that are not collected or cancelled yet, oldest first. Open an order to change its status.'),
     el('div', { class: 'card filters' },
-      el('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, tab('', 'All active'), tab('to_prepare', 'To prepare'), tab('preparing', 'Preparing'), tab('ready', 'Ready'), tab('not_collected', 'Not collected'), tab('cancelled', 'Cancelled')),
+      el('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, tab('', 'All active'), tab('to_prepare', 'To prepare'), tab('preparing', 'Preparing'), tab('ready', 'Ready'), tab('uncollected', 'Not collected (14+ days)'), tab('cancelled', 'Cancelled')),
       el('form', { class: 'row', role: 'search', onsubmit: (e) => { e.preventDefault(); set({ q: search.value.trim().toUpperCase() }); } },
         el('label', { class: 'f', for: 'refsearch' }, 'Order reference', search), el('button', { class: 'btn out', type: 'submit' }, 'Search'))),
     dateFilter && el('div', { class: 'card' }, dateFilter),
@@ -1942,7 +1987,7 @@ async function viewOrders(params) {
         slideTable(el('table', {},
           el('thead', {}, el('tr', {}, heads.map((h) => el('th', { scope: 'col' }, h)))),
           el('tbody', {}, data.rows.length ? data.rows.map(row)
-            : el('tr', {}, el('td', { colspan: heads.length, class: 'empty' }, cancelled ? 'No cancelled orders for this period.' : 'No orders here.'))))),
+            : el('tr', {}, el('td', { colspan: heads.length, class: 'empty' }, cancelled ? 'No cancelled orders for this period.' : uncollected ? 'Nothing has been on the shelf for more than 14 days.' : 'No orders here.'))))),
         data.pages > 1 && el('div', { class: 'pager' },
           el('button', { class: 'btn out sm', type: 'button', disabled: data.page <= 1, onclick: () => go(hrefWith('/orders', { ...q, page: data.page - 1 })) }, '← Previous'),
           el('span', {}, `Page ${data.page} of ${data.pages}`),

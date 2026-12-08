@@ -635,7 +635,9 @@ function nowSection(d) {
     delayed,
     cell('to_prepare', d.toPrepare, 'To prepare', 'Recorded, not started', hrefWith('/orders', { status: 'to_prepare' })),
     cell('preparing', d.preparing, 'Preparing', 'Being prepared now', hrefWith('/orders', { status: 'preparing' })),
-    cell('shelf', d.onShelf, 'On the shelf', 'Ready or not collected', hrefWith('/orders', { status: 'ready' })),
+    d.shelfOverdue
+      ? cell('shelf', d.onShelf, 'On the shelf', `${d.shelfOverdue} over ${d.shelfHoldDays} days →`, hrefWith('/orders', { status: 'uncollected' }), ' overdue')
+      : cell('shelf', d.onShelf, 'On the shelf', `None over ${d.shelfHoldDays} days`, hrefWith('/orders', { status: 'ready' })),
     cell('collected', d.collectedToday, 'Collected today', 'Handed over today', null),
     cell('cancelled', d.cancelled.today, 'Cancelled today', `${d.cancelled.thisWeek} this week →`, hrefWith('/orders', { status: 'cancelled' })));
 }
@@ -789,6 +791,7 @@ async function viewOrders(params) {
   const q = { status: params.get('status') || '', q: params.get('q') || '', page: params.get('page') || '1',
     cr: params.get('cr') || '', m: params.get('m') || '', from: params.get('from') || '', to: params.get('to') || '' };
   const cancelled = q.status === 'cancelled';
+  const uncollected = q.status === 'uncollected';
   const range = cancelled ? cancelledRange(q) : {};
   let data = null;
   if (range) {
@@ -820,12 +823,18 @@ async function viewOrders(params) {
 
   const heads = cancelled
     ? ['Order ref', 'Patient', 'Received', 'Cancelled on', 'Cancelled by', 'Reason cancelled', 'Service area', '']
-    : ['Order ref', 'Patient', 'Received', 'Status', 'Working time so far', 'Collection date', 'Service area', 'Reason for delay', ''];
+    : uncollected
+      ? ['Order ref', 'Patient', 'Received', 'Ready since', 'Days on the shelf', 'Status', 'Collection date', 'Service area', '']
+      : ['Order ref', 'Patient', 'Received', 'Status', 'Working time so far', 'Collection date', 'Service area', 'Reason for delay', ''];
   const row = (r) => el('tr', {},
     el('td', { class: 'mono' }, el('b', {}, r.reference)),
     el('td', { class: 'num' }, r.patient),
     el('td', { class: 'num' }, fmtDateTime(r.receivedAt)),
-    ...(cancelled
+    ...(uncollected
+      ? [el('td', { class: 'num' }, r.readyAt ? fmtDateTime(r.readyAt) : '—'),
+        el('td', { class: 'num over' }, r.daysOnShelf == null ? '—' : `${r.daysOnShelf} days`),
+        el('td', {}, pill(r.status, r.statusLabel)), el('td', { class: 'num' }, fmtDate(r.collectionDate)), el('td', {}, r.serviceArea || '—')]
+      : cancelled
       ? [el('td', { class: 'num' }, r.cancelledAt ? fmtDateTime(r.cancelledAt) : '—'), el('td', {}, r.cancelledBy || '—'),
         el('td', { class: 'wrapcell' }, r.cancelReason || '—'), el('td', {}, r.serviceArea || '—')]
       : [el('td', {}, pill(r.status, r.statusLabel)), el('td', { class: 'num' }, r.elapsedMinutes == null ? '—' : fmtDur(r.elapsedMinutes)),
@@ -837,12 +846,14 @@ async function viewOrders(params) {
     : '';
 
   mount(shell('orders',
-    el('h1', {}, cancelled ? 'Cancelled orders' : 'Active orders'),
+    el('h1', {}, cancelled ? 'Cancelled orders' : uncollected ? 'Not collected' : 'Active orders'),
     el('p', { class: 'sub' }, cancelled
       ? 'Most recently cancelled first. Filter by date or month, and open an order to see the full history.'
-      : 'Orders that are not collected or cancelled yet, oldest first. Open an order to change its status.'),
+      : uncollected
+        ? 'Orders on the shelf for more than 14 days since they were marked ready, longest first. Cancel them or take them off the shelf.'
+        : 'Orders that are not collected or cancelled yet, oldest first. Open an order to change its status.'),
     el('div', { class: 'card filters' },
-      el('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, tab('', 'All active'), tab('to_prepare', 'To prepare'), tab('preparing', 'Preparing'), tab('ready', 'Ready'), tab('not_collected', 'Not collected'), tab('cancelled', 'Cancelled')),
+      el('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, tab('', 'All active'), tab('to_prepare', 'To prepare'), tab('preparing', 'Preparing'), tab('ready', 'Ready'), tab('uncollected', 'Not collected (14+ days)'), tab('cancelled', 'Cancelled')),
       el('form', { class: 'row', role: 'search', onsubmit: (e) => { e.preventDefault(); set({ q: search.value.trim().toUpperCase() }); } },
         el('label', { class: 'f', for: 'refsearch' }, 'Order reference', search), el('button', { class: 'btn out', type: 'submit' }, 'Search'))),
     dateFilter && el('div', { class: 'card' }, dateFilter),
@@ -853,7 +864,7 @@ async function viewOrders(params) {
         slideTable(el('table', {},
           el('thead', {}, el('tr', {}, heads.map((h) => el('th', { scope: 'col' }, h)))),
           el('tbody', {}, data.rows.length ? data.rows.map(row)
-            : el('tr', {}, el('td', { colspan: heads.length, class: 'empty' }, cancelled ? 'No cancelled orders for this period.' : 'No orders here.'))))),
+            : el('tr', {}, el('td', { colspan: heads.length, class: 'empty' }, cancelled ? 'No cancelled orders for this period.' : uncollected ? 'Nothing has been on the shelf for more than 14 days.' : 'No orders here.'))))),
         data.pages > 1 && el('div', { class: 'pager' },
           el('button', { class: 'btn out sm', type: 'button', disabled: data.page <= 1, onclick: () => go(hrefWith('/orders', { ...q, page: data.page - 1 })) }, '← Previous'),
           el('span', {}, `Page ${data.page} of ${data.pages}`),
