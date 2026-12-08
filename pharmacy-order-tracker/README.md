@@ -27,6 +27,17 @@ To start with an empty database and your own first admin instead of demo data:
 npm run create-admin
 ```
 
+## Browser-only demo (for sharing)
+
+```
+npm run build-demo
+```
+
+This builds `demo/index.html`: one web page with the real screens and calculations, plus a demo engine with fictional
+patients in place of the server. Open it in a browser, or host it on any static site. There is nothing to install, no
+passwords, and no two-step sign-in (one-click Staff / Manager / Admin buttons), and changes reset when the page is reloaded.
+It shows the screens and workflow only: the real security controls live on the server and are not part of the demo.
+
 ## Tests
 
 ```

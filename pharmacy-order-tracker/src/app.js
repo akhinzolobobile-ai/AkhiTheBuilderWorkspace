@@ -334,6 +334,12 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
     const collectedToday = db.prepare(`
       SELECT COUNT(*) AS n FROM order_events e JOIN orders o ON o.id = e.order_id
       WHERE o.pharmacy_id = ? AND e.kind = 'status' AND e.to_status = 'collected' AND e.at >= ? AND e.at < ?`).get(pid, today, today + 86400000).n;
+    // Cancellations, counted by the server time the order was cancelled
+    const cancelledIn = (from, to) => db.prepare(`
+      SELECT COUNT(*) AS n FROM order_events e JOIN orders o ON o.id = e.order_id
+      WHERE o.pharmacy_id = ? AND e.kind = 'status' AND e.to_status = 'cancelled' AND e.at >= ? AND e.at < ?`).get(pid, from, to).n;
+    const week = periodRange('week', 0, t);
+    const cancelled = { today: cancelledIn(today, today + 86400000), thisWeek: cancelledIn(week.fromMs, week.toMs) };
     const delayedToday = delayedOrders(db, pid, resolveRange('today', null, null, t), t);
     const delayed30 = delayedOrders(db, pid, resolveRange('30d', null, null, t), t);
     // Pie chart: every open order in exactly one slice. "Delayed" uses the same rule as the list,
@@ -354,6 +360,7 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
       preparing: counts.preparing,
       onShelf: counts.ready + counts.not_collected,
       collectedToday,
+      cancelled,
       delayed: { configured: delayedToday.configured, today: delayedToday.rows.length, last30: delayed30.rows.length, targetMinutes: minutes(delayedToday.targetMs) },
     });
   });
@@ -436,7 +443,7 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
   // ---------- orders ----------
   api.get('/orders', guard(), (req, res) => {
     const q = validate(req.query, {
-      status: { type: 'string', oneOf: ACTIVE },
+      status: { type: 'string', oneOf: [...ACTIVE, 'cancelled'] },
       q: { type: 'string', max: 6, label: 'Order reference' },
       page: { type: 'int', min: 1, max: 100000 },
       pageSize: { type: 'int', min: 1, max: PAGE_MAX },
@@ -454,7 +461,7 @@ export function createApp({ db, now = Date.now, secureCookies = false, requireMf
       params.push(ref + '%');
     }
     const total = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE ${where.join(' AND ')}`).get(...params).n;
-    const rows = db.prepare(`SELECT reference, patient_name, file_number, received_at, status, collection_date FROM orders WHERE ${where.join(' AND ')} ORDER BY received_at ASC, id ASC LIMIT ? OFFSET ?`)
+    const rows = db.prepare(`SELECT reference, patient_name, file_number, received_at, status, collection_date FROM orders WHERE ${where.join(' AND ')} ORDER BY ${q.status === 'cancelled' ? 'updated_at DESC, id DESC' : 'received_at ASC, id ASC'} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (p - 1) * pageSize);
     res.json({
       total, page: p, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)),

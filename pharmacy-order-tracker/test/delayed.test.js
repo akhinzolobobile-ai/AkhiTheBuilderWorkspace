@@ -282,3 +282,27 @@ test('Performance: this week by default, compared with last week, with an 8-week
     assert.equal((await t.client().get('/api/analytics')).status, 401);
   } finally { await t.close(); }
 });
+
+test('Cancelled KPI counts cancellations today and this week, and the cancelled list shows them', async () => {
+  const t = await startTestApp();
+  try {
+    const at = (iso) => { t.clock.t = sast(iso); };
+    at('2026-12-07T07:55');
+    const s = t.client({ autoRelogin: true }); await s.login('a.staff');
+    const b = t.client({ autoRelogin: true }); await b.login('b.staff');
+    const r1 = await createOrder(s);
+    const r2 = await createOrder(s);
+    const r3 = await createOrder(s);
+    const other = await createOrder(b);
+    at('2026-12-07T08:30'); await move(s, r1, 'to_prepare', 'cancelled', 'Duplicate order');
+    await move(b, other, 'to_prepare', 'cancelled', 'Other pharmacy');
+    at('2026-12-08T09:00'); await move(s, r2, 'to_prepare', 'cancelled', 'Patient asked to cancel');
+    const d = (await s.get('/api/dashboard')).json;
+    assert.deepEqual(d.cancelled, { today: 1, thisWeek: 2 }, 'Tuesday: one today, two since Monday, other pharmacy excluded');
+    const list = (await s.get('/api/orders?status=cancelled')).json;
+    assert.deepEqual(list.rows.map((r) => r.reference), [r2, r1], 'newest cancellation first');
+    assert.ok(!(await s.get('/api/orders')).json.rows.some((r) => r.reference === r1), 'not in the active list');
+    assert.ok((await s.get('/api/orders')).json.rows.some((r) => r.reference === r3));
+    assert.equal((await s.get('/api/orders?status=collected')).status, 400, 'only active statuses and cancelled can be listed');
+  } finally { await t.close(); }
+});

@@ -1,0 +1,2125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pharmacy Order Tracker</title>
+<style>
+/* Layout: fixed sidebar + main column. Green / white / grey to sit next to NO-Q without copying it. */
+:root {
+  --green: #0e6b5c; --green-2: #0b5a4d; --green-soft: #e3f1ec; --green-tint: #f2f8f6;
+  --ink: #17212b; --muted: #5d6873; --line: #d8dee3; --bg: #f3f5f6; --panel: #ffffff;
+  --red: #b42318; --red-soft: #fdecea; --amber: #8a5a00; --amber-soft: #fff1d6; --blue: #22407a; --blue-soft: #e1e8f5;
+  --focus: #1d6fd6;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; font-size: 15px; line-height: 1.45; color: var(--ink); background: var(--bg); }
+button, input, select, textarea { font: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mono { font-family: Consolas, "Cascadia Mono", monospace; letter-spacing: .5px; }
+.muted { color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.shell { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; }
+.side { background: #fff; border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 3px; position: sticky; top: 0; height: 100vh; }
+.brand { display: flex; gap: 10px; align-items: center; font-weight: 700; line-height: 1.2; margin: 0 6px 16px; }
+.logo { width: 34px; height: 34px; border-radius: 9px; background: var(--green); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
+.navh { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #8a949c; margin: 14px 10px 4px; }
+.nav { display: block; padding: 8px 12px; border-radius: 8px; color: #39444d; text-decoration: none; }
+.nav:hover { background: var(--green-tint); }
+.nav.on { background: var(--green-soft); color: var(--green); font-weight: 700; }
+.who { margin-top: auto; border-top: 1px solid var(--line); padding: 12px 8px 0; font-size: 13.5px; }
+.who b { display: block; }
+.main { padding: 26px 32px 48px; min-width: 0; max-width: 1280px; }
+h1 { font-size: 28px; margin: 0 0 4px; line-height: 1.2; }
+h2 { font-size: 18px; margin: 0 0 10px; }
+.sub { color: var(--muted); margin: 0 0 18px; max-width: 75ch; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn.pri { background: var(--green); color: #fff; } .btn.pri:hover { background: var(--green-2); }
+.btn.out { background: #fff; border-color: #b9c4ca; color: var(--ink); } .btn.out:hover { background: var(--bg); }
+.btn.danger { background: #fff; border-color: #e8a59e; color: var(--red); }
+.btn.link { background: none; border: 0; color: var(--green); padding: 4px 6px; text-decoration: underline; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+.btn.sm { padding: 5px 11px; font-size: 14px; }
+
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--muted); font-weight: 600; }
+input[type=text], input[type=password], input[type=date], input[type=time], input[type=number], select, textarea {
+  border: 1px solid #b9c4ca; border-radius: 8px; padding: 8px 10px; color: var(--ink); background: #fff; min-width: 0; }
+textarea { resize: vertical; min-height: 70px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.msg { border-radius: 10px; padding: 10px 14px; margin: 0 0 16px; }
+.msg.err { background: var(--red-soft); color: var(--red); border: 1px solid #f3c7c2; }
+.msg.ok { background: var(--green-soft); color: var(--green); border: 1px solid #b8dccf; }
+.msg.warn { background: var(--amber-soft); color: var(--amber); border: 1px solid #f0d9a8; }
+
+.pill { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.s-to_prepare { background: #eef1f3; color: #39444d; } .s-preparing { background: var(--amber-soft); color: var(--amber); }
+.s-ready { background: var(--green-soft); color: var(--green); } .s-not_collected { background: #fdf3e1; color: #8a5a00; }
+.s-collected { background: var(--blue-soft); color: var(--blue); } .s-cancelled { background: var(--red-soft); color: var(--red); }
+
+/* dashboard */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.kpi { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; text-align: left; color: inherit; text-decoration: none; display: block; }
+.kpi .l { font-weight: 700; color: var(--muted); font-size: 14px; }
+.kpi .n { font-size: 38px; font-weight: 800; line-height: 1.1; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.kpi .s { font-size: 13.5px; color: var(--muted); }
+.kpi.delayed { border: 2px solid var(--red); background: var(--red-soft); cursor: pointer; }
+.kpi.delayed .n, .kpi.delayed .l { color: var(--red); }
+.kpi.delayed:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+.kpi .go { font-weight: 700; margin-top: 6px; display: block; }
+.kpi.shelf { border: 2px solid #9fd0c2; background: var(--green-soft); }
+.kpi.shelf .l, .kpi.shelf .n { color: var(--green); }
+
+/* "Right now": big quiet numbers, hairline dividers, one shape per step */
+/* Always one straight row of five. On narrow screens the row scrolls sideways inside itself. */
+.nowrow { display: grid; grid-template-columns: repeat(6, minmax(100px, 1fr)); background: #fff; border: 1px solid var(--line); border-radius: 18px; margin-bottom: 18px;
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.ncell { scroll-snap-align: start; }
+.ncell { position: relative; display: flex; flex-direction: column; padding: 20px 22px 18px; color: inherit; text-decoration: none; border-left: 1px solid var(--line); transition: background .2s; }
+.ncell:first-child { border-left: 0; }
+a.ncell:hover { background: #f7f9fa; }
+.nshape { display: block; transition: transform .25s ease; }
+a.ncell:hover .nshape { transform: rotate(-8deg) scale(1.08); }
+.nnum { font-size: 46px; font-weight: 300; line-height: 1; letter-spacing: -1.5px; margin-top: 16px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.nlabel { font-weight: 700; font-size: 14.5px; margin-top: 8px; }
+.nsub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.n-delayed .nnum, .n-delayed .nlabel { color: #c0281c; }
+.n-delayed .nsub { color: #c0281c; font-weight: 600; }
+.n-delayed { background: linear-gradient(180deg, #fff6f5, #ffffff 70%); }
+.ncell.hot .nshape { animation: nudge 2.6s ease-in-out infinite; }
+@keyframes nudge { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.12); } 90% { transform: scale(0.96); } }
+@media (max-width: 1100px) {
+  .ncell { padding: 14px 13px 13px; }
+  .nnum { font-size: 34px; margin-top: 10px; }
+  .nlabel { font-size: 13.5px; }
+  .nshape { width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { .ncell.hot .nshape { animation: none; } .nshape { transition: none; } }
+
+/* pie chart: colours checked for colour-blind safety; every slice also has a text label and count */
+.c-to_prepare { fill: #2a78d6; background: #2a78d6; }
+.c-delayed { fill: #b42318; background: #b42318; }
+.c-preparing { fill: #1baf7a; background: #1baf7a; }
+.c-ready { fill: #eda100; background: #eda100; }
+.c-not_collected { fill: #e87ba4; background: #e87ba4; }
+.piewrap { display: flex; flex-wrap: wrap; gap: 28px; align-items: center; }
+.pie { position: relative; flex: none; }
+.pie svg { display: block; max-width: 100%; height: auto; }
+.slice { stroke: #ffffff; stroke-width: 2; stroke-linejoin: round; cursor: default; transition: opacity .12s; }
+.pie.focus .slice { opacity: .45; }
+.pie.focus .slice:hover { opacity: 1; }
+.tip { position: absolute; z-index: 5; background: #17212b; color: #fff; border-radius: 8px; padding: 6px 10px; font-size: 13.5px; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 260px; flex: 1; max-width: 420px; }
+.legend li { display: grid; grid-template-columns: 14px 1fr auto 3.2em; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; }
+.legend li.on { background: var(--bg); }
+.swatch { width: 14px; height: 14px; border-radius: 4px; }
+.lname { color: var(--ink); }
+.lnum { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; text-align: right; }
+.lpct { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* processing time */
+.twocol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.twocol > .card { margin-bottom: 0; }
+.twocol { margin-bottom: 18px; }
+.eyebrow { font-size: 12.5px; font-weight: 800; letter-spacing: .8px; color: var(--muted); }
+.hero { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 6px 0 2px; }
+.heronum { font-size: 52px; font-weight: 800; line-height: 1.05; }
+.status { display: inline-block; padding: 4px 12px; border-radius: 20px; font-weight: 700; font-size: 14px; }
+.status.good { background: var(--green-soft); color: #006300; }
+.status.bad { background: var(--red-soft); color: var(--red); }
+.procstats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.procstats b { display: block; font-size: 20px; }
+.procstats span { font-size: 13.5px; color: var(--muted); }
+.small { font-size: 13.5px; margin: 10px 0 0; }
+.procstats.three, .procstats.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.procstats.three b, .procstats.four b { font-size: 17px; white-space: nowrap; }
+.procstats .delta { display: block; margin-top: 3px; font-size: 12px; white-space: nowrap; }
+.bars { max-width: 820px; }
+
+/* change against the previous period */
+.delta { display: inline-block; font-weight: 700; font-size: 13.5px; border-radius: 20px; padding: 2px 10px; margin: 2px 0 4px; width: fit-content; }
+.delta.good { background: #dcf5e9; color: #0b6b47; }
+.delta.bad { background: #fde3e0; color: #a3200f; }
+.delta.neutral, .delta.same { background: #eef1f3; color: #39444d; }
+.delta.none { background: none; color: var(--muted); font-weight: 400; padding-left: 0; }
+
+/* section headings and the period switcher */
+h2.section { font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin: 26px 0 10px; display: flex; align-items: center; gap: 12px; }
+h2.section::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.periodbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 12px 18px; background: linear-gradient(90deg, #eaf3ff, #f2f8f6); border-color: #cfdcef; }
+.pnav { display: flex; align-items: center; gap: 12px; }
+.plabel { display: flex; flex-direction: column; align-items: center; min-width: 190px; line-height: 1.25; }
+.plabel b { font-size: 17px; color: #163e8c; }
+.plabel span { font-size: 13px; color: var(--muted); }
+.pcompare { margin-left: auto; font-size: 13px; }
+
+/* trend chart */
+.trendwrap { position: relative; }
+.trend { display: block; overflow: visible; }
+.trend .tr-axis { font-size: 11.5px; fill: #5d6873; font-family: inherit; }
+.trend .tr-x { font-size: 12px; fill: #5d6873; font-family: inherit; }
+.trend .tr-x.sel { font-weight: 800; fill: #17212b; }
+.trend .tr-target { font-size: 12px; font-weight: 700; fill: #17212b; font-family: inherit; }
+.trend .tr-val { font-size: 13px; font-weight: 800; fill: #17212b; font-family: inherit; }
+.trend .tr-over { font-size: 11.5px; fill: #a32d2d; font-family: inherit; }
+.trend .tr-pill { font-size: 12.5px; font-weight: 700; fill: #ffffff; font-family: inherit; }
+.trend-line { stroke-dasharray: 3000; stroke-dashoffset: 3000; animation: trenddraw 1.4s ease-out forwards; }
+@keyframes trenddraw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .trend-line { animation: none; stroke-dashoffset: 0; } }
+.trendcard { padding: 20px 24px; }
+.trendcard .trendwrap { overflow-x: auto; overflow-y: hidden; }
+.trendcard .trend { min-width: 520px; }
+.trendtable td, .trendtable th { white-space: nowrap; }
+@media (max-width: 560px) { .trendcard { padding: 16px; } }
+.trendhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.trendhead h2 { margin: 0 0 2px; }
+.trendhead p { margin: 0; }
+.trendbadge { font-weight: 700; font-size: 13.5px; border-radius: 20px; padding: 4px 12px; white-space: nowrap; }
+.trendbadge.good { background: #dcf5e9; color: #0b6b47; } .trendbadge.bad { background: #fde3e0; color: #a3200f; } .trendbadge.flat { background: #eef1f3; color: #39444d; }
+.tr-hit { cursor: pointer; }
+.trendtable { margin-top: 12px; }
+.trendtable td, .trendtable th { padding: 6px 10px; }
+.trendtable tr.sel td { background: #eaf3ff; font-weight: 700; }
+td.z-ok { color: #0b7a52; font-weight: 700; } td.z-warn { color: #a86a00; font-weight: 700; } td.z-bad { color: #b42318; font-weight: 700; }
+.prevpct { color: #9aa5ad; margin-left: 8px; font-size: 12.5px; }
+.prevpct::before { content: "prev "; }
+.procgrid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 1.7fr); gap: 10px 36px; align-items: center; }
+.procright { min-width: 0; }
+@media (max-width: 900px) { .procgrid { grid-template-columns: 1fr; } }
+.twocol .legend { min-width: 0; }
+
+/* dot timeline: colour by zone (on target / a little over / well over) */
+.proc { position: relative; overflow: hidden; }
+.proc::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 5px; background: #2a78d6; }
+.proc.z-ok::before { background: linear-gradient(90deg, #3ccf91, #0e8a5f); }
+.proc.z-warn::before { background: linear-gradient(90deg, #f5c044, #c27c00); }
+.proc.z-bad::before { background: linear-gradient(90deg, #f08a4b, #c0281c); }
+.proc.z-ok .heronum { color: #0b7a52; }
+.proc.z-warn .heronum { color: #a86a00; }
+.proc.z-bad .heronum { color: #b42318; }
+.status.z-ok { background: #dcf5e9; color: #0b6b47; }
+.status.z-warn { background: #fff1d1; color: #8a5a00; }
+.status.z-bad { background: #fde3e0; color: #a3200f; }
+.timeline { display: block; margin: 8px 0 2px; overflow: visible; }
+.timeline .tl-small { font-size: 12.5px; fill: #5d6873; font-family: inherit; }
+.timeline .tl-strong { font-size: 12.5px; font-weight: 700; fill: #17212b; font-family: inherit; }
+.timeline .tl-bubble { font-size: 13px; font-weight: 700; fill: #ffffff; font-family: inherit; }
+.tl-pulse { transform-box: fill-box; transform-origin: center; animation: tl-pulse 2.4s ease-out infinite; }
+@keyframes tl-pulse { 0% { transform: scale(1); opacity: .55; } 80%, 100% { transform: scale(2.1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tl-pulse { animation: none; opacity: 0; } }
+.zones { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--muted); margin: 2px 0 8px; }
+.zk::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.zk.ok::before { background: #21b07a; } .zk.warn::before { background: #f5a03c; } .zk.bad::before { background: #d63a2f; }
+.bars { display: grid; gap: 10px; }
+.barrow { display: grid; grid-template-columns: 8.2em minmax(60px, 1fr) auto; gap: 12px; align-items: center; padding: 2px 4px; border-radius: 6px; }
+.barrow:hover { background: var(--bg); }
+.barlabel { font-weight: 600; white-space: nowrap; }
+.bartrack { height: 22px; background: #eef1f3; border-radius: 4px; overflow: hidden; }
+.barfill { height: 100%; background: #2a78d6; border-radius: 0 4px 4px 0; }
+.barfill.slow { background: var(--red); }
+.barval { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.barval b { color: var(--ink); font-size: 16px; }
+@media (max-width: 980px) { .twocol { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .barrow { grid-template-columns: 1fr; gap: 4px; } }
+
+/* "How quickly are we processing orders?": headline + dot rows (one dot = 5% of orders) */
+.speed { padding: 20px 24px 18px; }
+.speedhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.speedhead h2 { margin: 0; }
+.pills { display: grid; gap: 14px; margin-top: 16px; }
+.pillrow { display: grid; grid-template-columns: 7.2em minmax(0, 560px) 5em; justify-content: start; align-items: center; gap: 16px; }
+.pilllabel { font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+.pill-cap { position: relative; height: 24px; border: 2px solid; border-radius: 12px; background: #fff; overflow: hidden; }
+.pill-fill { height: 100%; border-right: 2px solid #fff; transition: width .7s cubic-bezier(.2, .8, .2, 1); }
+.pill-fill.full { border-right: 0; }
+.pill-fill::after { content: ""; display: block; height: 35%; margin: 3px 8px 0; border-radius: 6px; background: rgba(255, 255, 255, .35); }
+.pillval { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pillval b { font-size: 17px; font-weight: 600; }
+.pillval small { font-size: 12px; color: var(--muted); min-width: 1.6em; text-align: right; }
+.speedfoot { margin-top: 16px; }
+@media (max-width: 560px) {
+  .pillrow { grid-template-columns: 6.4em minmax(0, 1fr) 3.2em; gap: 10px; }
+  .pilllabel { font-size: 12px; }
+  .pillval small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pill-fill { transition: none; } }
+
+/* filters */
+.filters { display: flex; flex-wrap: wrap; gap: 18px 26px; align-items: flex-end; }
+.seg { display: inline-flex; border: 1px solid #b9c4ca; border-radius: 9px; overflow: hidden; background: #fff; }
+.seg button { border: 0; background: none; padding: 8px 14px; cursor: pointer; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed=true] { background: var(--green); color: #fff; font-weight: 700; }
+.count { font-size: 17px; margin: 6px 0 12px; }
+.count b { font-size: 24px; color: var(--red); }
+
+/* tables */
+.tablewrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 12.5px; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); background: #f7f9fa; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 11px 12px; border-bottom: 1px solid #eef1f3; vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.over { color: var(--red); font-weight: 700; }
+.empty { padding: 26px; text-align: center; color: var(--muted); }
+.pager { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 12px; }
+
+/* order details */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; }
+.facts div span { display: block; font-size: 13px; color: var(--muted); font-weight: 600; }
+.facts div b { font-size: 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* sign-in */
+.center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.login { width: 100%; max-width: 400px; }
+.login .brand { margin-bottom: 20px; }
+.secret { font-size: 20px; letter-spacing: 3px; background: var(--green-tint); border: 1px dashed #9fd0c2; border-radius: 8px; padding: 10px 14px; word-break: break-all; }
+
+@media (max-width: 760px) {
+  .shell { grid-template-columns: 1fr; }
+  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; }
+  .who, .navh { display: none; }
+  .main { padding: 18px 16px 40px; }
+}
+
+.demobar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: #17212b; color: #e8edf1; font-size: 13px;
+  padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.demotag { background: #f2b705; color: #17212b; font-weight: 800; letter-spacing: 1px; font-size: 11px; border-radius: 4px; padding: 2px 7px; }
+.demotext { flex: 1 1 260px; min-width: 0; }
+.demosign { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.demosign button { font: inherit; font-size: 12.5px; font-weight: 700; border: 1px solid #4a5a68; background: #23303c; color: #fff; border-radius: 20px; padding: 3px 12px; cursor: pointer; }
+.demosign button:hover { background: #0e6b5c; border-color: #0e6b5c; }
+.demosign button:focus-visible { outline: 2px solid #f2b705; outline-offset: 2px; }
+.center { min-height: calc(100vh - 44px); }
+.side { top: 0; }
+
+</style>
+</head>
+<body>
+<div class="demobar" role="note">
+  <span class="demotag">DEMO</span>
+  <span class="demotext">Fictional patients only. Changes stay in your browser and reset when you reload.</span>
+  <span class="demosign">Sign in as:
+    <button type="button" data-demo-user="demo.staff">Staff</button>
+    <button type="button" data-demo-user="demo.manager">Manager</button>
+    <button type="button" data-demo-user="demo.admin">Admin</button>
+  </span>
+</div>
+<div id="app" aria-live="polite"></div>
+<script>
+(function () {
+'use strict';
+// Working-time arithmetic in South African Standard Time (UTC+2, no daylight saving).
+// A working day is a configured weekday that is not a listed public holiday,
+// between the configured opening and closing minute.
+
+const SAST_OFFSET_MS = 2 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+
+/** UTC epoch ms of 00:00 SAST on the day containing `ms`. */
+function sastMidnight(ms) {
+  const local = ms + SAST_OFFSET_MS;
+  return local - (((local % DAY_MS) + DAY_MS) % DAY_MS) - SAST_OFFSET_MS;
+}
+
+/** 'YYYY-MM-DD' in SAST for `ms`. */
+function sastDate(ms) {
+  return new Date(ms + SAST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** UTC epoch ms of 00:00 SAST on a 'YYYY-MM-DD' date. */
+function sastDayStart(isoDate) {
+  return Date.parse(`${isoDate}T00:00:00Z`) - SAST_OFFSET_MS;
+}
+
+/**
+ * Working milliseconds between two instants.
+ * cal = { open: minute of day, close: minute of day, days: Set of 0-6 (0 = Sunday), holidays: Set of 'YYYY-MM-DD' }
+ */
+function workingMs(startMs, endMs, cal) {
+  if (!(endMs > startMs)) return 0;
+  let total = 0;
+  for (let day = sastMidnight(startMs); day < endMs; day += DAY_MS) {
+    const local = new Date(day + SAST_OFFSET_MS);
+    if (!cal.days.has(local.getUTCDay())) continue;
+    if (cal.holidays.has(local.toISOString().slice(0, 10))) continue;
+    const from = Math.max(day + cal.open * 60000, startMs);
+    const to = Math.min(day + cal.close * 60000, endMs);
+    if (to > from) total += to - from;
+  }
+  return total;
+}
+
+// The single definition of order statuses, allowed moves and "delayed".
+// The dashboard card and the Delayed Orders list both call delayedOrders(), so their counts always agree.
+
+const STATUS_LABEL = {
+  to_prepare: 'To prepare',
+  preparing: 'Preparing',
+  ready: 'Ready for collection',
+  not_collected: 'Not collected',
+  collected: 'Collected',
+  cancelled: 'Cancelled',
+};
+
+// Mirrors the NO-Q flow. Anything not listed here is rejected by the server.
+const TRANSITIONS = {
+  to_prepare: ['preparing', 'cancelled'],
+  preparing: ['ready', 'cancelled'],
+  ready: ['collected', 'not_collected', 'cancelled'],
+  not_collected: ['collected', 'cancelled'],
+  collected: [],
+  cancelled: [],
+};
+
+const ACTIVE = ['to_prepare', 'preparing', 'ready', 'not_collected'];
+const DELAY_CANDIDATES = ['to_prepare', 'preparing']; // received, not yet ready, not cancelled
+
+function loadCalendar(db, pharmacyId) {
+  const s = db.prepare('SELECT target_minutes, open_minute, close_minute, work_days FROM settings WHERE pharmacy_id = ?').get(pharmacyId);
+  const holidays = db.prepare('SELECT day FROM holidays WHERE pharmacy_id = ?').all(pharmacyId).map((r) => r.day);
+  return {
+    targetMs: s?.target_minutes ? s.target_minutes * 60000 : null,
+    open: s?.open_minute ?? 420,
+    close: s?.close_minute ?? 960,
+    days: new Set(String(s?.work_days ?? '1,2,3,4,5').split(',').filter(Boolean).map(Number)),
+    holidays: new Set(holidays),
+  };
+}
+
+/** Masked identifier for lists: initials plus the last 3 characters of the file number. */
+function maskedPatient(name, fileNumber) {
+  const initials = String(name).trim().split(/\s+/).filter(Boolean).slice(0, 3).map((w) => w[0].toUpperCase() + '.').join('');
+  const file = fileNumber ? '…' + String(fileNumber).replace(/\s/g, '').slice(-3) : 'no file no.';
+  return `${initials} · ${file}`;
+}
+
+/** Turns a date filter into [fromMs, toMs) in SAST. Throws on invalid input. */
+function resolveRange(range, from, to, now) {
+  const today = sastMidnight(now);
+  const DAY = 86400000;
+  switch (range ?? 'today') {
+    case 'today': return { fromMs: today, toMs: today + DAY };
+    case '7d': return { fromMs: today - 6 * DAY, toMs: today + DAY };
+    case '30d': return { fromMs: today - 29 * DAY, toMs: today + DAY };
+    case 'custom': {
+      const iso = /^\d{4}-\d{2}-\d{2}$/;
+      if (!iso.test(from ?? '') || !iso.test(to ?? '')) throw new RangeError('Choose a start and end date.');
+      const a = sastDayStart(from);
+      const b = sastDayStart(to) + DAY;
+      if (Number.isNaN(a) || Number.isNaN(b) || sastDate(a) !== from || sastDate(b - DAY) !== to) throw new RangeError('That date does not exist.');
+      if (a >= b) throw new RangeError('The start date must be on or before the end date.');
+      if (b - a > 366 * DAY) throw new RangeError('Choose a range of one year or less.');
+      return { fromMs: a, toMs: b };
+    }
+    default: throw new RangeError('Unknown date filter.');
+  }
+}
+
+/**
+ * All delayed orders for one pharmacy received in [fromMs, toMs), optionally matching a reference prefix.
+ * Elapsed time is working time from the server-recorded received_at to `now`.
+ */
+function delayedOrders(db, pharmacyId, { fromMs, toMs, refPrefix } = {}, now = Date.now()) {
+  const cal = loadCalendar(db, pharmacyId);
+  if (cal.targetMs == null) return { configured: false, targetMs: null, rows: [] };
+  const where = ['pharmacy_id = ?', `status IN (${DELAY_CANDIDATES.map(() => '?').join(',')})`];
+  const params = [pharmacyId, ...DELAY_CANDIDATES];
+  if (fromMs != null) { where.push('received_at >= ?'); params.push(fromMs); }
+  if (toMs != null) { where.push('received_at < ?'); params.push(toMs); }
+  if (refPrefix) { where.push('reference LIKE ?'); params.push(refPrefix + '%'); } // refPrefix is validated to [A-Z0-9]
+  const candidates = db.prepare(
+    `SELECT id, reference, patient_name, file_number, received_at, status, delay_reason FROM orders WHERE ${where.join(' AND ')}`
+  ).all(...params);
+  const rows = [];
+  for (const o of candidates) {
+    const elapsedMs = workingMs(o.received_at, now, cal);
+    if (elapsedMs > cal.targetMs) rows.push({ ...o, elapsedMs, overMs: elapsedMs - cal.targetMs });
+  }
+  return { configured: true, targetMs: cal.targetMs, rows };
+}
+
+function sortDelayed(rows, sort) {
+  const by = {
+    oldest: (a, b) => a.received_at - b.received_at || a.id - b.id,
+    newest: (a, b) => b.received_at - a.received_at || b.id - a.id,
+    overdue: (a, b) => b.overMs - a.overMs || a.id - b.id,
+  }[sort];
+  if (!by) throw new RangeError('Unknown sort order.');
+  return rows.sort(by);
+}
+
+// Processing time groups for the dashboard chart (upper bound in whole minutes, inclusive).
+const PROCESSING_BUCKETS = [
+  { label: '0–15 minutes', max: 15 },
+  { label: '16–30 minutes', max: 30 },
+  { label: '31–60 minutes', max: 60 },
+  { label: '61–120 minutes', max: 120 },
+  { label: 'Over 120 minutes', max: Infinity },
+];
+
+/**
+ * Processing time = working time from the server-recorded received time to the server time the order
+ * was moved to Ready for collection. Counts orders that reached Ready in [fromMs, toMs).
+ * Average, median and the time groups all use this same set of orders.
+ */
+function processingStats(db, pharmacyId, { fromMs, toMs }) {
+  const cal = loadCalendar(db, pharmacyId);
+  const rows = db.prepare(`
+    SELECT o.id, o.received_at, MIN(e.at) AS ready_at
+    FROM order_events e JOIN orders o ON o.id = e.order_id
+    WHERE o.pharmacy_id = ? AND e.kind = 'status' AND e.to_status = 'ready'
+    GROUP BY o.id
+    HAVING MIN(e.at) >= ? AND MIN(e.at) < ?`).all(pharmacyId, fromMs, toMs);
+  const mins = rows.map((r) => Math.floor(workingMs(r.received_at, r.ready_at, cal) / 60000)).sort((a, b) => a - b);
+  const n = mins.length;
+  const buckets = PROCESSING_BUCKETS.map((b, i) => {
+    const min = i === 0 ? -Infinity : PROCESSING_BUCKETS[i - 1].max;
+    return { label: b.label, count: mins.filter((m) => m > min && m <= b.max).length };
+  });
+  const target = cal.targetMs == null ? null : cal.targetMs / 60000;
+  return {
+    count: n,
+    averageMinutes: n ? Math.round(mins.reduce((s, m) => s + m, 0) / n) : null,
+    medianMinutes: n ? Math.round(n % 2 ? mins[(n - 1) / 2] : (mins[n / 2 - 1] + mins[n / 2]) / 2) : null,
+    targetMinutes: target,
+    // Share of completed orders that reached Ready within the (current) processing target.
+    onTimePct: n && target != null ? Math.round((mins.filter((m) => m <= target).length / n) * 100) : null,
+    buckets,
+  };
+}
+
+// ---------- reporting periods (South African time) ----------
+const DAY = 86400000;
+const fmtDay = (ms, opts) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...opts }).format(ms + SAST_OFFSET_MS);
+
+/**
+ * A calendar week (Monday to Sunday) or month, `offset` periods before the current one.
+ * Returns [fromMs, toMs) plus labels. The current period runs to date.
+ */
+function periodRange(kind, offset, now) {
+  if (kind === 'week') {
+    const today = sastMidnight(now);
+    const dow = new Date(today + SAST_OFFSET_MS).getUTCDay(); // 0 = Sunday
+    const fromMs = today - ((dow + 6) % 7) * DAY - offset * 7 * DAY;
+    const toMs = fromMs + 7 * DAY;
+    const last = toMs - DAY;
+    const sameMonth = fmtDay(fromMs, { month: 'short', year: 'numeric' }) === fmtDay(last, { month: 'short', year: 'numeric' });
+    const label = sameMonth
+      ? `${fmtDay(fromMs, { day: 'numeric' })}–${fmtDay(last, { day: 'numeric', month: 'short', year: 'numeric' })}`
+      : `${fmtDay(fromMs, { day: 'numeric', month: 'short' })} – ${fmtDay(last, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    return { kind, offset, fromMs, toMs, label, short: fmtDay(fromMs, { day: 'numeric', month: 'short' }) };
+  }
+  if (kind === 'month') {
+    const d = new Date(now + SAST_OFFSET_MS);
+    const total = d.getUTCFullYear() * 12 + d.getUTCMonth() - offset;
+    const y = Math.floor(total / 12), m = total % 12;
+    const fromMs = Date.UTC(y, m, 1) - SAST_OFFSET_MS;
+    const toMs = Date.UTC(y, m + 1, 1) - SAST_OFFSET_MS;
+    return { kind, offset, fromMs, toMs, label: fmtDay(fromMs, { month: 'long', year: 'numeric' }), short: fmtDay(fromMs, { month: 'short', year: '2-digit' }) };
+  }
+  throw new RangeError('Choose week or month.');
+}
+
+/** Delay facts for one order (used on the order details screen). */
+function delayFacts(db, order, now = Date.now()) {
+  const cal = loadCalendar(db, order.pharmacy_id);
+  const open = DELAY_CANDIDATES.includes(order.status);
+  const elapsedMs = open ? workingMs(order.received_at, now, cal) : null;
+  const delayed = open && cal.targetMs != null && elapsedMs > cal.targetMs;
+  return { targetMs: cal.targetMs, elapsedMs, overMs: delayed ? elapsedMs - cal.targetMs : 0, delayed };
+}
+
+const SA_PUBLIC_HOLIDAYS = [
+  ['2026-01-01', "New Year's Day"], ['2026-03-21', 'Human Rights Day'], ['2026-04-03', 'Good Friday'],
+  ['2026-04-06', 'Family Day'], ['2026-04-27', 'Freedom Day'], ['2026-05-01', "Workers' Day"],
+  ['2026-06-16', 'Youth Day'], ['2026-08-09', "National Women's Day"], ['2026-08-10', "National Women's Day (observed)"],
+  ['2026-09-24', 'Heritage Day'], ['2026-12-16', 'Day of Reconciliation'], ['2026-12-25', 'Christmas Day'],
+  ['2026-12-26', 'Day of Goodwill'],
+  ['2027-01-01', "New Year's Day"], ['2027-03-21', 'Human Rights Day'], ['2027-03-22', 'Human Rights Day (observed)'],
+  ['2027-03-26', 'Good Friday'], ['2027-03-29', 'Family Day'], ['2027-04-27', 'Freedom Day'],
+  ['2027-05-01', "Workers' Day"], ['2027-06-16', 'Youth Day'], ['2027-08-09', "National Women's Day"],
+  ['2027-09-24', 'Heritage Day'], ['2027-12-16', 'Day of Reconciliation'], ['2027-12-25', 'Christmas Day'],
+  ['2027-12-26', 'Day of Goodwill'], ['2027-12-27', 'Day of Goodwill (observed)'],
+];
+// Browser-only demo engine. It answers the screens' /api/ requests from fictional data kept in memory,
+// so the app can be shared as a single web page with no server. It reuses the real app's calculation
+// code (working hours, delayed rule, periods), which the build step places just before this file.
+// Nothing here is real: every patient is made up, and everything resets when the page is reloaded.
+
+const H = 3600000;
+const MIN = 60000;
+
+// ---------- navigation kept in memory (shared page links cannot carry #/paths) ----------
+let currentRoute = '#/dashboard';
+const routeStack = [];
+let onRoute = null;
+window.APP_NAV = {
+  hash: () => currentRoute,
+  set: (h) => { routeStack.push(currentRoute); currentRoute = h; if (onRoute) onRoute(); window.scrollTo(0, 0); },
+  onChange: (fn) => { onRoute = fn; },
+  back: () => { if (!routeStack.length) return false; currentRoute = routeStack.pop(); if (onRoute) onRoute(); return true; },
+};
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (!a || e.defaultPrevented) return;
+  e.preventDefault();
+  window.APP_NAV.set(a.getAttribute('href'));
+});
+
+// ---------- fictional data ----------
+let seed = 20261207;
+const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+const between = (a, b) => a + rand() * (b - a);
+
+const state = {
+  users: [
+    { id: 1, username: 'demo.staff', display_name: 'Lindiwe M. (demo)', role: 'staff', active: true },
+    { id: 2, username: 'demo.manager', display_name: 'Thabo K. (demo)', role: 'manager', active: true },
+    { id: 3, username: 'demo.admin', display_name: 'Demo Admin', role: 'admin', active: true },
+  ],
+  orders: [],
+  events: [],
+  audit: [],
+  settings: { target: 240, open: 420, close: 960, days: [1, 2, 3, 4, 5] },
+  holidays: SA_PUBLIC_HOLIDAYS.map(([day, name]) => ({ day, name })),
+  session: null,
+  csrf: 'demo-' + Math.random().toString(36).slice(2),
+};
+
+function calendar() {
+  return {
+    targetMs: state.settings.target == null ? null : state.settings.target * MIN,
+    open: state.settings.open,
+    close: state.settings.close,
+    days: new Set(state.settings.days),
+    holidays: new Set(state.holidays.map((h) => h.day)),
+  };
+}
+const isWorkingDay = (dayStart, cal) => {
+  const d = new Date(dayStart + SAST_OFFSET_MS);
+  return cal.days.has(d.getUTCDay()) && !cal.holidays.has(d.toISOString().slice(0, 10));
+};
+function addWorkingMs(start, ms, cal) {
+  let day = sastMidnight(start);
+  let t = start;
+  for (let guard = 0; guard < 400; guard++, day += 86400000) {
+    if (!isWorkingDay(day, cal)) continue;
+    const open = day + cal.open * MIN, close = day + cal.close * MIN;
+    const from = Math.max(t, open);
+    if (from < close) {
+      if (from + ms <= close) return from + ms;
+      ms -= close - from;
+    }
+    t = day + 86400000;
+  }
+  return t;
+}
+/** Start of the working day `n` working days before today (0 = today). */
+function workingDayBack(n, cal) {
+  let day = sastMidnight(Date.now());
+  let count = 0;
+  for (let guard = 0; guard < 60; guard++, day -= 86400000) {
+    if (!isWorkingDay(day, cal)) continue;
+    if (count === n) return day;
+    count++;
+  }
+  return day;
+}
+
+const REF_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newRef() {
+  for (;;) {
+    let r = '';
+    for (let i = 0; i < 6; i++) r += REF_CHARS[Math.floor(Math.random() * REF_CHARS.length)];
+    if (!state.orders.some((o) => o.reference === r)) return r;
+  }
+}
+const FIRST = ['Thabo', 'Lerato', 'Sipho', 'Ayanda', 'Nomvula', 'Pieter', 'Fatima', 'Kagiso', 'Zinhle', 'Johan', 'Precious', 'Mpho', 'Naledi', 'Bongani', 'Anele', 'Grace', 'Tshepo', 'Refilwe', 'Andile', 'Thandi'];
+const LAST = ['Mokoena', 'Dlamini', 'Nkosi', 'Botha', 'Khumalo', 'Ndlovu', 'Naidoo', 'Molefe', 'Zulu', 'Mahlangu', 'Pillay', 'van der Merwe', 'Mthembu', 'Sithole', 'Mabaso'];
+const patient = () => ({
+  patient_name: `${pick(FIRST)} ${pick(LAST)}`,
+  patient_dob: `${Math.floor(between(1940, 2004))}-${String(Math.floor(between(1, 13))).padStart(2, '0')}-${String(Math.floor(between(1, 29))).padStart(2, '0')}`,
+  file_number: rand() < 0.85 ? String(Math.floor(between(100000, 499999))) : null,
+  cellphone: '082 555 0100',
+  service_area: pick(['Chronic', 'Chronic', 'Outpatient']),
+});
+function addOrder(fields, receivedAt, userId) {
+  const o = { id: state.orders.length + 1, reference: newRef(), ...patient(), ...fields, received_at: receivedAt, received_by: userId, status: 'to_prepare', delay_reason: null, cancel_reason: null, collection_date: null };
+  state.orders.push(o);
+  state.events.push({ order_id: o.id, kind: 'created', from_status: null, to_status: 'to_prepare', at: receivedAt, user_id: userId, note: null });
+  return o;
+}
+function moveOrder(o, to, at, userId, note = null) {
+  state.events.push({ order_id: o.id, kind: 'status', from_status: o.status, to_status: to, at, user_id: userId, note });
+  o.status = to;
+  if (to === 'cancelled') o.cancel_reason = note;
+}
+
+function seedData() {
+  const cal = calendar();
+  const now = Date.now();
+  const today = sastMidnight(now);
+  const dow = new Date(today + SAST_OFFSET_MS).getUTCDay();
+  const firstMonday = today - ((dow + 6) % 7) * 86400000 - 26 * 7 * 86400000;
+  // About six months of completed orders that get faster over time
+  for (let w = 0; w <= 26; w++) {
+    const typical = 270 - w * 7.5;
+    const perWeek = w === 26 ? 8 : Math.round(between(9, 16));
+    for (let i = 0; i < perWeek; i++) {
+      const day = firstMonday + w * 7 * 86400000 + (w === 26 ? 0 : Math.floor(rand() * 5) * 86400000);
+      if (!isWorkingDay(day, cal)) continue;
+      const received = day + cal.open * MIN + Math.floor(between(0, (w === 26 ? 150 : cal.close - cal.open - 45) * MIN));
+      if (received > now - 2 * H) continue;
+      const minutes = Math.max(8, Math.round(typical * (rand() < 0.12 ? between(1.6, 2.6) : between(0.35, 1.25))));
+      const ready = addWorkingMs(received, minutes * MIN, cal);
+      if (ready > now - 30 * MIN) continue;
+      const staff = pick([1, 2]);
+      const o = addOrder({}, received, staff);
+      if (rand() < 0.04) { moveOrder(o, 'cancelled', received + H, staff, 'Patient asked to cancel'); continue; }
+      moveOrder(o, 'preparing', addWorkingMs(received, Math.floor(minutes * 0.3) * MIN, cal), staff);
+      moveOrder(o, 'ready', ready, staff);
+      const collected = Math.min(ready + Math.floor(between(0.2, 3)) * 86400000 + 2 * H, now - 10 * MIN);
+      moveOrder(o, 'collected', Math.max(collected, ready + MIN), staff);
+    }
+  }
+  // Open orders right now, some of them delayed
+  const open = [
+    [4, 8 * H, 'preparing', 'Waiting for file from Records'],
+    [3, 9 * H, 'to_prepare', null],
+    [2, 10 * H, 'preparing', 'Script expired, waiting for doctor'],
+    [1, 8.5 * H, 'to_prepare', null],
+    [1, 13 * H, 'preparing', null],
+    [0, 7.5 * H, 'to_prepare', null],
+    [0, 8 * H, 'preparing', null],
+  ];
+  for (const [back, offset, status, reason] of open) {
+    const received = Math.min(workingDayBack(back, cal) + offset, now - 20 * MIN);
+    const o = addOrder({}, received, 1);
+    if (status === 'preparing') moveOrder(o, 'preparing', Math.min(received + H, now - 10 * MIN), 1);
+    if (reason) {
+      o.delay_reason = reason;
+      state.events.push({ order_id: o.id, kind: 'delay_reason', at: Math.min(received + 2 * H, now - 5 * MIN), user_id: 1, note: reason });
+    }
+  }
+  // Two fresh orders and some on the shelf
+  addOrder({}, now - 35 * MIN, 1);
+  const dup = addOrder({}, Math.min(Math.max(today + cal.open * MIN, now - 3 * H), now - 60 * MIN), 1);
+  moveOrder(dup, 'cancelled', Math.min(dup.received_at + 40 * MIN, now - 15 * MIN), 1, 'Duplicate order');
+  for (const [back, status] of [[1, 'ready'], [0, 'ready'], [2, 'not_collected']]) {
+    const received = Math.min(workingDayBack(back, cal) + 8 * H, now - 3 * H);
+    const o = addOrder({}, received, 1);
+    moveOrder(o, 'preparing', received + 30 * MIN, 1);
+    moveOrder(o, 'ready', received + 90 * MIN, 1);
+    if (status === 'not_collected') moveOrder(o, 'not_collected', received + 26 * H, 1);
+  }
+}
+
+// ---------- the same rules as the real server ----------
+function delayedRows({ fromMs, toMs, refPrefix } = {}, now = Date.now()) {
+  const cal = calendar();
+  if (cal.targetMs == null) return { configured: false, targetMs: null, rows: [] };
+  const rows = [];
+  for (const o of state.orders) {
+    if (!DELAY_CANDIDATES.includes(o.status)) continue;
+    if (fromMs != null && o.received_at < fromMs) continue;
+    if (toMs != null && o.received_at >= toMs) continue;
+    if (refPrefix && !o.reference.startsWith(refPrefix)) continue;
+    const elapsedMs = workingMs(o.received_at, now, cal);
+    if (elapsedMs > cal.targetMs) rows.push({ ...o, elapsedMs, overMs: elapsedMs - cal.targetMs });
+  }
+  return { configured: true, targetMs: cal.targetMs, rows };
+}
+function statsFor({ fromMs, toMs }) {
+  const cal = calendar();
+  const firstReady = new Map();
+  for (const e of state.events) {
+    if (e.kind === 'status' && e.to_status === 'ready' && (!firstReady.has(e.order_id) || e.at < firstReady.get(e.order_id))) firstReady.set(e.order_id, e.at);
+  }
+  const mins = [];
+  for (const o of state.orders) {
+    const at = firstReady.get(o.id);
+    if (at == null || at < fromMs || at >= toMs) continue;
+    mins.push(Math.floor(workingMs(o.received_at, at, cal) / MIN));
+  }
+  mins.sort((a, b) => a - b);
+  const n = mins.length;
+  const target = cal.targetMs == null ? null : cal.targetMs / MIN;
+  return {
+    count: n,
+    averageMinutes: n ? Math.round(mins.reduce((s, m) => s + m, 0) / n) : null,
+    medianMinutes: n ? Math.round(n % 2 ? mins[(n - 1) / 2] : (mins[n / 2 - 1] + mins[n / 2]) / 2) : null,
+    targetMinutes: target,
+    onTimePct: n && target != null ? Math.round((mins.filter((m) => m <= target).length / n) * 100) : null,
+    buckets: PROCESSING_BUCKETS.map((b, i) => {
+      const lo = i === 0 ? -Infinity : PROCESSING_BUCKETS[i - 1].max;
+      return { label: b.label, count: mins.filter((m) => m > lo && m <= b.max).length };
+    }),
+  };
+}
+const minutes = (ms) => (ms == null ? null : Math.floor(ms / MIN));
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const userName = (id) => state.users.find((u) => u.id === id)?.display_name ?? '—';
+const ROLES = { staff: 1, manager: 2, admin: 3 };
+
+class DemoError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+function audit(event, detail = null) {
+  state.audit.push({ at: Date.now(), user_id: state.session?.id ?? null, event, detail });
+}
+function requireUser(minRole = 'staff') {
+  if (!state.session) throw new DemoError(401, 'Please sign in.');
+  if (ROLES[state.session.role] < ROLES[minRole]) throw new DemoError(403, 'You do not have permission to do that.');
+  return state.session;
+}
+function page(q) {
+  const p = Math.max(1, parseInt(q.get('page') || '1', 10) || 1);
+  const size = Math.min(100, Math.max(1, parseInt(q.get('pageSize') || '25', 10) || 25));
+  return { p, size };
+}
+function findOrder(ref) {
+  const o = state.orders.find((x) => x.reference === String(ref).toUpperCase());
+  if (!o) throw new DemoError(404, 'Order not found.');
+  return o;
+}
+
+// ---------- routes (same shapes as the real API) ----------
+function handle(method, path, q, body) {
+  const now = Date.now();
+  if (method === 'POST' && path === '/api/login') {
+    const u = state.users.find((x) => x.username.toLowerCase() === String(body.username || '').trim().toLowerCase() && x.active);
+    if (!u || !body.password) {
+      audit('login_failed', 'demo');
+      throw new DemoError(401, 'Sign-in failed. In the demo, use demo.staff, demo.manager or demo.admin with any password.');
+    }
+    state.session = u;
+    audit('login_success');
+    return { mfa: 'ok' };
+  }
+  if (method === 'POST' && path === '/api/logout') { if (state.session) audit('logout'); state.session = null; return { ok: true }; }
+  if (method === 'GET' && path === '/api/session') {
+    const u = requireUser();
+    return { user: { name: u.display_name, username: u.username, role: u.role, twoStep: true }, csrf: state.csrf, mfa: 'ok', idleMinutes: 15 };
+  }
+  if (path === '/api/password' || path.startsWith('/api/mfa')) {
+    requireUser();
+    throw new DemoError(400, 'Passwords and two-step sign-in are not used in the demo.');
+  }
+
+  if (method === 'GET' && path === '/api/dashboard') {
+    requireUser();
+    const count = (s) => state.orders.filter((o) => o.status === s).length;
+    const today = sastMidnight(now);
+    const collectedToday = state.events.filter((e) => e.kind === 'status' && e.to_status === 'collected' && e.at >= today && e.at < today + 86400000).length;
+    const dToday = delayedRows(resolveRange('today', null, null, now), now);
+    const d30 = delayedRows(resolveRange('30d', null, null, now), now);
+    const all = delayedRows({}, now).rows;
+    const inStatus = (s) => all.filter((o) => o.status === s).length;
+    return {
+      breakdown: [
+        { key: 'to_prepare', label: 'To prepare (on time)', count: count('to_prepare') - inStatus('to_prepare') },
+        { key: 'delayed', label: 'Delayed', count: all.length },
+        { key: 'preparing', label: 'Preparing (on time)', count: count('preparing') - inStatus('preparing') },
+        { key: 'ready', label: 'Ready for collection', count: count('ready') },
+        { key: 'not_collected', label: 'Not collected', count: count('not_collected') },
+      ],
+      processingToday: statsFor(resolveRange('today', null, null, now)),
+      toPrepare: count('to_prepare'),
+      preparing: count('preparing'),
+      onShelf: count('ready') + count('not_collected'),
+      collectedToday,
+      cancelled: (() => {
+        const week = periodRange('week', 0, now);
+        const n = (from, to) => state.events.filter((e) => e.kind === 'status' && e.to_status === 'cancelled' && e.at >= from && e.at < to).length;
+        return { today: n(today, today + 86400000), thisWeek: n(week.fromMs, week.toMs) };
+      })(),
+      delayed: { configured: dToday.configured, today: dToday.rows.length, last30: d30.rows.length, targetMinutes: minutes(dToday.targetMs) },
+    };
+  }
+
+  if (method === 'GET' && path === '/api/analytics') {
+    requireUser();
+    const kind = q.get('period') === 'month' ? 'month' : 'week';
+    const max = kind === 'week' ? 104 : 36;
+    const offset = Math.min(max, Math.max(0, parseInt(q.get('offset') || '0', 10) || 0));
+    const len = kind === 'week' ? 8 : 6;
+    const cur = periodRange(kind, offset, now);
+    const prev = periodRange(kind, offset + 1, now);
+    const trend = [];
+    for (let i = offset + len - 1; i >= offset; i--) {
+      const p = periodRange(kind, i, now);
+      const s = statsFor(p);
+      trend.push({ offset: i, label: p.label, short: p.short, averageMinutes: s.averageMinutes, medianMinutes: s.medianMinutes, onTimePct: s.onTimePct, count: s.count });
+    }
+    return {
+      period: kind, offset, isCurrent: offset === 0, maxOffset: max, label: cur.label,
+      from: sastDate(cur.fromMs), to: sastDate(cur.toMs - 1),
+      current: statsFor(cur), previous: { label: prev.label, ...statsFor(prev) }, trend,
+    };
+  }
+
+  if (method === 'GET' && path === '/api/delayed') {
+    requireUser();
+    const ref = (q.get('q') || '').toUpperCase();
+    if (ref && !/^[A-Z0-9]{1,6}$/.test(ref)) throw new DemoError(400, 'Order references use only letters and numbers.');
+    const rangeName = q.get('range') || 'today';
+    const range = resolveRange(rangeName, q.get('from'), q.get('to'), now);
+    const result = delayedRows({ ...range, refPrefix: ref || null }, now);
+    const sort = q.get('sort') || 'oldest';
+    const rows = sortDelayed(result.rows, sort);
+    const { p, size } = page(q);
+    return {
+      configured: result.configured, targetMinutes: minutes(result.targetMs),
+      range: { name: rangeName, from: sastDate(range.fromMs), to: sastDate(range.toMs - 1) }, sort,
+      total: rows.length, page: p, pageSize: size, pages: Math.max(1, Math.ceil(rows.length / size)),
+      rows: rows.slice((p - 1) * size, p * size).map((o) => ({
+        reference: o.reference, patient: maskedPatient(o.patient_name, o.file_number), receivedAt: o.received_at,
+        status: STATUS_LABEL[o.status], elapsedMinutes: minutes(o.elapsedMs), overMinutes: minutes(o.overMs), delayReason: o.delay_reason,
+      })),
+    };
+  }
+
+  if (method === 'GET' && path === '/api/orders') {
+    requireUser();
+    const status = q.get('status');
+    const ref = (q.get('q') || '').toUpperCase();
+    const cancelledAt = (o) => Math.max(...state.events.filter((e) => e.order_id === o.id).map((e) => e.at));
+    const list = state.orders
+      .filter((o) => (status ? o.status === status : ACTIVE.includes(o.status)) && (!ref || o.reference.startsWith(ref)))
+      .sort((a, b) => (status === 'cancelled' ? cancelledAt(b) - cancelledAt(a) : a.received_at - b.received_at));
+    const { p, size } = page(q);
+    return {
+      total: list.length, page: p, pageSize: size, pages: Math.max(1, Math.ceil(list.length / size)),
+      rows: list.slice((p - 1) * size, p * size).map((o) => ({
+        reference: o.reference, patient: maskedPatient(o.patient_name, o.file_number), receivedAt: o.received_at,
+        status: o.status, statusLabel: STATUS_LABEL[o.status], collectionDate: o.collection_date,
+      })),
+    };
+  }
+
+  if (method === 'POST' && path === '/api/orders') {
+    const u = requireUser();
+    const name = String(body.patientName || '').trim();
+    if (name.length < 2 || !/^[\p{L}\p{M}' .-]+$/u.test(name)) throw new DemoError(400, 'Name and surname is not valid.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body.patientDob || '')) throw new DemoError(400, 'Date of birth is required.');
+    const o = addOrder({ patient_name: name, patient_dob: body.patientDob, file_number: body.fileNumber || null, cellphone: body.cellphone || null,
+      service_area: body.serviceArea || null, collection_date: body.collectionDate || null }, now, u.id);
+    audit('order_created', o.reference);
+    return { _status: 201, reference: o.reference };
+  }
+
+  let m = path.match(/^\/api\/orders\/([^/]+)$/);
+  if (m && method === 'GET') {
+    requireUser();
+    const o = findOrder(decodeURIComponent(m[1]));
+    audit('order_viewed', o.reference);
+    const cal = calendar();
+    const openOrder = DELAY_CANDIDATES.includes(o.status);
+    const elapsed = openOrder ? workingMs(o.received_at, now, cal) : null;
+    const delayed = openOrder && cal.targetMs != null && elapsed > cal.targetMs;
+    return {
+      reference: o.reference,
+      patient: { name: o.patient_name, dob: o.patient_dob, fileNumber: o.file_number, cellphone: o.cellphone },
+      serviceArea: o.service_area, collectionDate: o.collection_date, receivedAt: o.received_at,
+      status: o.status, statusLabel: STATUS_LABEL[o.status], delayReason: o.delay_reason, cancelReason: o.cancel_reason,
+      targetMinutes: minutes(cal.targetMs), elapsedMinutes: minutes(elapsed), overMinutes: delayed ? minutes(elapsed - cal.targetMs) : 0, delayed,
+      nextStatuses: TRANSITIONS[o.status].map((s) => ({ status: s, label: STATUS_LABEL[s] })),
+      history: state.events.filter((e) => e.order_id === o.id).sort((a, b) => a.at - b.at).map((e) => ({
+        at: e.at, by: userName(e.user_id), note: e.note,
+        action: e.kind === 'created' ? 'Order recorded (To prepare)'
+          : e.kind === 'delay_reason' ? (e.note ? 'Reason for delay recorded' : 'Reason for delay cleared')
+          : `${STATUS_LABEL[e.from_status]} → ${STATUS_LABEL[e.to_status]}`,
+      })),
+    };
+  }
+  m = path.match(/^\/api\/orders\/([^/]+)\/status$/);
+  if (m && method === 'POST') {
+    const u = requireUser();
+    const o = findOrder(decodeURIComponent(m[1]));
+    if (!TRANSITIONS[body.from]?.includes(body.to)) throw new DemoError(400, 'That status change is not allowed.');
+    if (o.status !== body.from) throw new DemoError(409, 'Someone else has already changed this order. Reload to see its status.');
+    if (body.to === 'cancelled' && String(body.reason || '').trim().length < 3) throw new DemoError(400, 'Give a reason for cancelling.');
+    moveOrder(o, body.to, now, u.id, body.to === 'cancelled' ? String(body.reason).trim() : null);
+    audit('order_status_changed', `${o.reference} ${body.from}->${body.to}`);
+    return { ok: true, status: body.to };
+  }
+  m = path.match(/^\/api\/orders\/([^/]+)\/delay-reason$/);
+  if (m && method === 'POST') {
+    const u = requireUser();
+    const o = findOrder(decodeURIComponent(m[1]));
+    o.delay_reason = String(body.reason || '').trim().slice(0, 300) || null;
+    state.events.push({ order_id: o.id, kind: 'delay_reason', at: now, user_id: u.id, note: o.delay_reason });
+    audit('delay_reason_updated', o.reference);
+    return { ok: true };
+  }
+
+  if (method === 'GET' && path === '/api/settings') {
+    const u = requireUser();
+    return {
+      targetMinutes: state.settings.target, open: hhmm(state.settings.open), close: hhmm(state.settings.close),
+      workDays: state.settings.days, holidays: [...state.holidays].sort((a, b) => a.day.localeCompare(b.day)), canEdit: ROLES[u.role] >= 2,
+    };
+  }
+  if (method === 'POST' && path === '/api/settings') {
+    requireUser('manager');
+    const toMin = (s) => { const x = /^(\d{2}):(\d{2})$/.exec(s || ''); return x ? +x[1] * 60 + +x[2] : null; };
+    const open = toMin(body.open), close = toMin(body.close);
+    if (!(body.targetMinutes >= 30)) throw new DemoError(400, 'Set a processing target of at least half an hour.');
+    if (open == null || close == null || open >= close) throw new DemoError(400, 'Opening time must be before closing time.');
+    if (!Array.isArray(body.workDays) || !body.workDays.length) throw new DemoError(400, 'Choose at least one working day.');
+    Object.assign(state.settings, { target: body.targetMinutes, open, close, days: [...new Set(body.workDays)] });
+    state.holidays = (body.holidays || []).filter((h) => h.day);
+    audit('settings_changed', `target ${body.targetMinutes} min; hours ${body.open}-${body.close}`);
+    return { ok: true };
+  }
+
+  if (method === 'GET' && path === '/api/users') {
+    const me = requireUser('admin');
+    return { rows: state.users.map((u) => ({ id: u.id, username: u.username, name: u.display_name, role: u.role, active: u.active, twoStep: u.role !== 'staff', locked: false, isYou: u.id === me.id })) };
+  }
+  if (method === 'POST' && path === '/api/users') {
+    requireUser('admin');
+    if (!/^[A-Za-z0-9._-]{3,40}$/.test(body.username || '')) throw new DemoError(400, 'Username is not valid.');
+    if (state.users.some((u) => u.username.toLowerCase() === body.username.toLowerCase())) throw new DemoError(409, 'That username is taken.');
+    const id = Math.max(...state.users.map((u) => u.id)) + 1;
+    state.users.push({ id, username: body.username, display_name: body.name || body.username, role: body.role || 'staff', active: true });
+    audit('user_created', `user ${id} role ${body.role}`);
+    return { _status: 201, id };
+  }
+  m = path.match(/^\/api\/users\/(\d+)$/);
+  if (m && method === 'POST') {
+    const me = requireUser('admin');
+    const u = state.users.find((x) => x.id === +m[1]);
+    if (!u) throw new DemoError(404, 'User not found.');
+    if (u.id === me.id && (body.role != null || body.active != null)) throw new DemoError(403, 'You cannot change your own role or status here.');
+    if (body.role) { audit('role_changed', `user ${u.id} ${u.role}->${body.role}`); u.role = body.role; }
+    if (body.active != null) { u.active = body.active; audit(body.active ? 'user_activated' : 'user_deactivated', `user ${u.id}`); }
+    return { ok: true };
+  }
+
+  if (method === 'GET' && path === '/api/audit') {
+    const me = requireUser('manager');
+    const { p, size } = page(q);
+    const rows = [...state.audit].reverse();
+    return {
+      total: rows.length, page: p, pageSize: size, pages: Math.max(1, Math.ceil(rows.length / size)),
+      rows: rows.slice((p - 1) * size, p * size).map((r) => ({ at: r.at, user: userName(r.user_id), event: r.event, detail: r.detail, ip: me.role === 'admin' ? 'demo' : undefined })),
+    };
+  }
+  throw new DemoError(404, 'Not found.');
+}
+
+// Answer the screens' /api/ requests here instead of a server.
+const realFetch = window.fetch.bind(window);
+window.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+  if (!url.pathname.startsWith('/api/')) return realFetch(input, init);
+  const method = (init.method || 'GET').toUpperCase();
+  let body = {};
+  try { body = init.body ? JSON.parse(init.body) : {}; } catch { body = {}; }
+  let status = 200, payload;
+  try {
+    payload = handle(method, url.pathname, url.searchParams, body);
+    if (payload && payload._status) { status = payload._status; delete payload._status; }
+  } catch (err) {
+    status = err.status || (err instanceof RangeError ? 400 : 500);
+    payload = { error: err.message || 'Something went wrong.' };
+  }
+  await new Promise((r) => setTimeout(r, 60)); // feel like a real network call
+  return new Response(JSON.stringify(payload), { status, headers: { 'Content-Type': 'application/json' } });
+};
+
+// One-click sign-in buttons in the demo banner
+window.demoSignIn = async (username) => {
+  await window.fetch('/api/login', { method: 'POST', body: JSON.stringify({ username, password: 'demo' }) });
+  await loadSession(); // from the app's screens
+  go('#/dashboard');
+};
+
+seedData();
+
+})();
+</script>
+<script>
+// Pharmacy Order Tracker screens. All data is written with textContent and DOM nodes (never parsed as HTML),
+// so anything typed by users or stored in the database is shown as plain text.
+'use strict';
+
+const root = document.getElementById('app');
+let session = null; // { user, csrf, mfa }
+let flash = null; // { kind, text } shown once on the next screen
+
+// ---------- small helpers ----------
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    e.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return e;
+}
+const TZ = 'Africa/Johannesburg';
+const fmtDateTime = (ms) => new Intl.DateTimeFormat('en-ZA', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
+const fmtDate = (iso) => (iso ? new Intl.DateTimeFormat('en-ZA', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${iso}T00:00:00Z`)) : '—');
+function fmtDur(min) {
+  if (min == null) return '—';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`;
+}
+const pill = (status, label) => el('span', { class: `pill s-${status}` }, label);
+const STATUS_KEY = { 'To prepare': 'to_prepare', Preparing: 'preparing', 'Ready for collection': 'ready', 'Not collected': 'not_collected', Collected: 'collected', Cancelled: 'cancelled' };
+const message = (m) => (m ? el('div', { class: `msg ${m.kind}`, role: m.kind === 'err' ? 'alert' : 'status' }, m.text) : null);
+
+class ApiError extends Error {
+  constructor(status, msg) { super(msg); this.status = status; }
+}
+async function api(method, url, body) {
+  const headers = { Accept: 'application/json' };
+  if (method === 'POST') {
+    headers['Content-Type'] = 'application/json';
+    if (session?.csrf) headers['X-CSRF-Token'] = session.csrf;
+  }
+  const res = await fetch(url, { method, headers, credentials: 'same-origin', body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined });
+  let data = {};
+  try { data = await res.json(); } catch { /* empty body */ }
+  if (res.status === 401 && !url.startsWith('/api/login')) {
+    session = null;
+    flash = { kind: 'warn', text: data.error || 'Please sign in.' };
+    go('#/login');
+    throw new ApiError(401, data.error);
+  }
+  if (!res.ok) throw new ApiError(res.status, data.error || 'Something went wrong.');
+  return data;
+}
+
+// Navigation uses the address bar's #hash. The browser-only demo supplies window.APP_NAV to keep the
+// current screen in memory instead (shared page links cannot carry #/paths).
+const nav = window.APP_NAV || {
+  hash: () => location.hash,
+  set: (h) => { location.hash = h; },
+  onChange: (fn) => window.addEventListener('hashchange', fn),
+  back: () => { if (history.length > 1) { history.back(); return true; } return false; },
+};
+function parseHash() {
+  const raw = nav.hash().replace(/^#/, '') || '/dashboard';
+  const [path, qs] = raw.split('?');
+  return { path, params: new URLSearchParams(qs || '') };
+}
+function go(hash) {
+  if (nav.hash() === hash) render();
+  else nav.set(hash);
+}
+const hrefWith = (path, params) => `#${path}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '')).toString()}`;
+
+// ---------- layout ----------
+function shell(active, ...content) {
+  const role = session.user.role;
+  const link = (hash, label, key) => el('a', { class: `nav${active === key ? ' on' : ''}`, href: hash, 'aria-current': active === key ? 'page' : null }, label);
+  return el('div', { class: 'shell' },
+    el('nav', { class: 'side', 'aria-label': 'Main' },
+      el('div', { class: 'brand' }, el('span', { class: 'logo', 'aria-hidden': 'true' }, 'OT'), el('span', {}, 'Pharmacy Order Tracker')),
+      el('div', { class: 'navh' }, 'WORK'),
+      link('#/dashboard', 'Dashboard', 'dashboard'),
+      link('#/delayed', 'Delayed orders', 'delayed'),
+      link('#/orders', 'Active orders', 'orders'),
+      link('#/new', 'Record an order', 'new'),
+      role !== 'staff' && el('div', { class: 'navh' }, 'MANAGE'),
+      role !== 'staff' && link('#/settings', 'Settings', 'settings'),
+      role !== 'staff' && link('#/audit', 'Audit log', 'audit'),
+      role === 'admin' && link('#/users', 'Users', 'users'),
+      el('div', { class: 'who' },
+        el('b', {}, session.user.name), el('span', { class: 'muted' }, role[0].toUpperCase() + role.slice(1)),
+        el('div', { class: 'row', style: null },
+          el('a', { class: 'btn link', href: '#/account' }, 'My account'),
+          el('button', { class: 'btn link', type: 'button', onclick: logout }, 'Sign out')))),
+    el('main', { class: 'main', id: 'main' }, message(takeFlash()), ...content));
+}
+function takeFlash() { const f = flash; flash = null; return f; }
+function mount(node) { root.replaceChildren(node); }
+
+async function logout() {
+  try { await api('POST', '/api/logout'); } catch { /* already signed out */ }
+  session = null;
+  flash = { kind: 'ok', text: 'You are signed out.' };
+  go('#/login');
+}
+
+// ---------- sign-in ----------
+function viewLogin() {
+  let err = null;
+  const user = el('input', { type: 'text', id: 'username', autocomplete: 'username', required: true, maxlength: 40 });
+  const pass = el('input', { type: 'password', id: 'password', autocomplete: 'current-password', required: true, maxlength: 200 });
+  const box = el('div');
+  const form = el('form', { class: 'card login', onsubmit: async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    try {
+      const r = await api('POST', '/api/login', { username: user.value, password: pass.value });
+      await loadSession();
+      go(r.mfa === 'code' ? '#/code' : r.mfa === 'setup' ? '#/setup-2step' : '#/dashboard');
+    } catch (ex) {
+      err = ex.message;
+      box.replaceChildren(message({ kind: 'err', text: err }));
+      pass.value = '';
+      btn.disabled = false;
+    }
+  } },
+  el('div', { class: 'brand' }, el('span', { class: 'logo' }, 'OT'), el('span', {}, 'Pharmacy Order Tracker')),
+  el('h1', {}, 'Sign in'), message(takeFlash()), box,
+  el('label', { class: 'f', for: 'username' }, 'Username', user),
+  el('div', { style: null }, ' '),
+  el('label', { class: 'f', for: 'password' }, 'Password', pass),
+  el('p', {}, ''));
+  const btn = el('button', { class: 'btn pri', type: 'submit' }, 'Sign in');
+  form.append(btn, el('p', { class: 'muted' }, 'Use your own account only. Everything you do is recorded against your name.'));
+  mount(el('div', { class: 'center' }, form));
+  user.focus();
+}
+
+function viewCode() {
+  const code = el('input', { type: 'text', id: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxlength: 6, required: true });
+  const box = el('div');
+  const btn = el('button', { class: 'btn pri', type: 'submit' }, 'Continue');
+  mount(el('div', { class: 'center' }, el('form', { class: 'card login', onsubmit: async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    try {
+      await api('POST', '/api/login/code', { code: code.value.trim() });
+      await loadSession();
+      go('#/dashboard');
+    } catch (ex) {
+      if (ex.status === 401 || ex.status === 429) {
+        session = null;
+        flash = { kind: 'err', text: ex.message };
+        go('#/login');
+        return;
+      }
+      box.replaceChildren(message({ kind: 'err', text: ex.message }));
+      code.value = '';
+      btn.disabled = false;
+    }
+  } },
+  el('h1', {}, 'Two-step sign-in'),
+  el('p', { class: 'sub' }, 'Open your authenticator app and type the 6-digit code for Pharmacy Order Tracker.'),
+  box, el('label', { class: 'f', for: 'code' }, '6-digit code', code), el('p'), btn,
+  el('button', { class: 'btn link', type: 'button', onclick: logout }, 'Cancel'))));
+  code.focus();
+}
+
+async function viewSetup2Step(required) {
+  const data = await api('GET', '/api/mfa/setup');
+  const code = el('input', { type: 'text', id: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, required: true });
+  const box = el('div');
+  const btn = el('button', { class: 'btn pri', type: 'submit' }, 'Turn on two-step sign-in');
+  const form = el('form', { class: 'card', style: null, onsubmit: async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    try {
+      await api('POST', '/api/mfa/enable', { code: code.value.trim() });
+      await loadSession();
+      flash = { kind: 'ok', text: 'Two-step sign-in is on. You will need a code from your app every time you sign in.' };
+      go(required ? '#/dashboard' : '#/account');
+    } catch (ex) {
+      box.replaceChildren(message({ kind: 'err', text: ex.message }));
+      btn.disabled = false;
+    }
+  } },
+  el('h1', {}, 'Set up two-step sign-in'),
+  el('p', { class: 'sub' }, required
+    ? 'Managers and admins must use a code from an authenticator app (for example Microsoft Authenticator or Google Authenticator) as well as their password.'
+    : 'Add a code from an authenticator app to your sign-in for extra protection.'),
+  el('ol', {},
+    el('li', {}, 'In your authenticator app, choose ', el('b', {}, 'Add account'), ', then ', el('b', {}, 'Enter a setup key'), '.'),
+    el('li', {}, 'Account name: ', el('b', {}, 'Pharmacy Order Tracker'), '. Key:'),
+  ),
+  el('p', { class: 'secret mono' }, data.secret.replace(/(.{4})/g, '$1 ').trim()),
+  el('ol', { start: 3 }, el('li', {}, 'Type the 6-digit code the app shows.')),
+  box, el('label', { class: 'f', for: 'code' }, '6-digit code', code), el('p'), btn,
+  required && el('button', { class: 'btn link', type: 'button', onclick: logout }, 'Cancel and sign out'),
+  el('p', { class: 'muted' }, 'Keep this key private. Anyone with it can make codes for your account.'));
+  mount(required ? el('div', { class: 'center' }, el('div', { style: null }, form)) : shell('account', form));
+  code.focus();
+}
+
+// ---------- pie chart: open orders by status ----------
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+}
+function statusPie(breakdown) {
+  const total = breakdown.reduce((n, s) => n + s.count, 0);
+  const card = el('section', { class: 'card', 'aria-labelledby': 'pie-title' },
+    el('h2', { id: 'pie-title' }, 'Open orders by status'),
+    el('p', { class: 'muted' }, `${total} open ${total === 1 ? 'order' : 'orders'} right now. "Delayed" means past the processing target, whatever day the order was received; those orders are not counted again under To prepare or Preparing.`));
+  if (!total) {
+    card.append(el('p', { class: 'empty' }, 'No open orders.'));
+    return card;
+  }
+  const pct = (n) => Math.round((n / total) * 100);
+  const R = 110, C = 120;
+  const svg = svgEl('svg', { viewBox: '0 0 240 240', width: 240, height: 240, role: 'img',
+    'aria-label': breakdown.filter((s) => s.count).map((s) => `${s.label}: ${s.count}`).join(', ') });
+  const wrap = el('div', { class: 'pie' }, svg);
+  const tip = el('div', { class: 'tip', role: 'tooltip', hidden: true });
+  wrap.append(tip);
+  const legendItems = new Map();
+  const show = (s, evt) => {
+    tip.replaceChildren(el('b', {}, s.label), el('br'), `${s.count} ${s.count === 1 ? 'order' : 'orders'} · ${pct(s.count)}%`);
+    tip.hidden = false;
+    const box = wrap.getBoundingClientRect();
+    tip.style.left = `${Math.min(evt.clientX - box.left + 14, box.width - 150)}px`;
+    tip.style.top = `${evt.clientY - box.top + 14}px`;
+    wrap.classList.add('focus');
+    for (const [k, li] of legendItems) li.classList.toggle('on', k === s.key);
+  };
+  const hide = () => {
+    tip.hidden = true;
+    wrap.classList.remove('focus');
+    for (const li of legendItems.values()) li.classList.remove('on');
+  };
+  let angle = -Math.PI / 2;
+  for (const s of breakdown) {
+    if (!s.count) continue;
+    let shape;
+    if (s.count === total) {
+      shape = svgEl('circle', { cx: C, cy: C, r: R });
+    } else {
+      const a1 = angle + (s.count / total) * Math.PI * 2;
+      const p = (a) => `${(C + R * Math.cos(a)).toFixed(2)} ${(C + R * Math.sin(a)).toFixed(2)}`;
+      shape = svgEl('path', { d: `M ${C} ${C} L ${p(angle)} A ${R} ${R} 0 ${a1 - angle > Math.PI ? 1 : 0} 1 ${p(a1)} Z` });
+      angle = a1;
+    }
+    shape.setAttribute('class', `slice c-${s.key}`);
+    shape.addEventListener('mousemove', (e) => show(s, e));
+    shape.addEventListener('mouseleave', hide);
+    svg.append(shape);
+  }
+  const legend = el('ul', { class: 'legend' }, breakdown.map((s) => {
+    const li = el('li', {},
+      el('span', { class: `swatch c-${s.key}`, 'aria-hidden': 'true' }),
+      el('span', { class: 'lname' }, s.key === 'delayed' ? '⚠ Delayed' : s.label),
+      el('span', { class: 'lnum' }, s.count),
+      el('span', { class: 'lpct' }, `${pct(s.count)}%`));
+    legendItems.set(s.key, li);
+    return li;
+  }));
+  card.append(el('div', { class: 'piewrap' }, wrap, legend));
+  return card;
+}
+
+// ---------- processing time: average card + time groups ----------
+// Zone of a time against the target: on target, a little over (up to 1.5x), well over.
+function zoneOf(min, target) {
+  if (target == null) return 'none';
+  return min <= target ? 'ok' : min <= target * 1.5 ? 'warn' : 'bad';
+}
+
+/** Dot timeline: a track from Received to past the target, coloured green → amber → red. */
+function dotTimeline(p) {
+  const target = p.targetMinutes;
+  const avg = p.averageMinutes;
+  const med = p.medianMinutes;
+  const W = 560, L = 18, R = 540, Y = 62;
+  const span = target != null ? Math.max(target * 2, avg * 1.1, med * 1.1) : Math.max(avg, med, 1) * 1.3;
+  const x = (v) => L + Math.min(v / span, 1) * (R - L);
+  const tFrac = target != null ? Math.min(target / span, 1) : null;
+  const zone = zoneOf(avg, target);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} 132`, width: '100%', class: 'timeline', role: 'img',
+    'aria-label': `Average ${fmtDur(avg)}, median ${fmtDur(med)}${target != null ? `, target ${fmtDur(target)}` : ''}.` });
+
+  // Track with a colour gradient: green up to the target, then amber, then red.
+  const defs = svgEl('defs', {});
+  const gradId = `tl-grad-${++dotTimeline.n}`;
+  const grad = svgEl('linearGradient', { id: gradId, x1: 0, x2: 1, y1: 0, y2: 0 });
+  const stops = tFrac == null
+    ? [[0, '#9ec5f4'], [1, '#2a78d6']]
+    : [[0, '#3ccf91'], [tFrac * 0.92, '#21b07a'], [tFrac, '#f5c044'], [Math.min(1, tFrac * 1.5), '#f08a4b'], [1, '#d63a2f']];
+  for (const [o, c] of stops) grad.append(svgEl('stop', { offset: o, 'stop-color': c }));
+  defs.append(grad);
+  svg.append(defs);
+  svg.append(svgEl('rect', { x: L, y: Y - 7, width: R - L, height: 14, rx: 7, fill: `url(#${gradId})` }));
+  // Soft hour ticks along the track
+  if (target != null) {
+    for (let m = 60; m < span; m += 60) {
+      const tx = x(m);
+      svg.append(svgEl('line', { x1: tx, y1: Y - 4, x2: tx, y2: Y + 4, stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-opacity': 0.75, 'stroke-linecap': 'round' }));
+    }
+  }
+  // Start point
+  svg.append(svgEl('circle', { cx: L, cy: Y, r: 6, fill: '#ffffff', stroke: '#5d6873', 'stroke-width': 2.5 }));
+  const label = (tx, ty, text, anchor, cls) => {
+    const t = svgEl('text', { x: tx, y: ty, 'text-anchor': anchor, class: cls });
+    t.textContent = text;
+    return t;
+  };
+  svg.append(label(L - 4, Y + 30, 'Received', 'start', 'tl-small'));
+
+  // Target flag
+  if (target != null) {
+    const fx = x(target);
+    svg.append(svgEl('line', { x1: fx, y1: Y - 22, x2: fx, y2: Y + 12, stroke: '#17212b', 'stroke-width': 2.5, 'stroke-linecap': 'round' }));
+    svg.append(svgEl('path', { d: `M ${fx} ${Y - 22} L ${fx + 15} ${Y - 17} L ${fx} ${Y - 12} Z`, fill: '#17212b' }));
+    const anchor = fx > R - 50 ? 'end' : 'middle';
+    svg.append(label(fx, Y + 30, `Target ${fmtDur(target)}`, anchor, 'tl-strong'));
+  }
+
+  // Median: small diamond on the track, labelled underneath
+  const mx = x(med);
+  svg.append(svgEl('rect', { x: mx - 6, y: Y - 6, width: 12, height: 12, rx: 2, transform: `rotate(45 ${mx} ${Y})`, fill: '#ffffff', stroke: '#17212b', 'stroke-width': 2.5 }));
+  const mAnchor = mx < L + 50 ? 'start' : mx > R - 50 ? 'end' : 'middle';
+  svg.append(label(mx, Y + 50, `◆ Median ${fmtDur(med)}`, mAnchor, 'tl-small'));
+
+  // Average: big dot with a soft pulse and a speech-bubble label
+  const ax = x(avg);
+  const dotColor = { ok: '#0e8a5f', warn: '#c27c00', bad: '#c0281c', none: '#2a78d6' }[zone];
+  svg.append(svgEl('circle', { cx: ax, cy: Y, r: 13, fill: dotColor, class: 'tl-pulse' }));
+  svg.append(svgEl('circle', { cx: ax, cy: Y, r: 12, fill: dotColor, stroke: '#ffffff', 'stroke-width': 4 }));
+  const text = `Average ${fmtDur(avg)}`;
+  const bw = text.length * 7.4 + 22;
+  const bx = Math.max(2, Math.min(W - bw - 2, ax - bw / 2));
+  svg.append(svgEl('rect', { x: bx, y: 4, width: bw, height: 28, rx: 14, fill: dotColor }));
+  svg.append(svgEl('path', { d: `M ${ax - 7} 31 L ${ax} 40 L ${ax + 7} 31 Z`, fill: dotColor }));
+  svg.append(label(bx + bw / 2, 23, text, 'middle', 'tl-bubble'));
+  return svg;
+}
+
+dotTimeline.n = 0;
+
+/**
+ * Change against the previous period. kind: 'time' (lower is better), 'pct' (higher is better), 'count' (neutral).
+ */
+function deltaChip(cur, prev, kind, prevName, compact = false) {
+  if (cur == null) return null;
+  if (prev == null) return el('span', { class: 'delta none' }, `no data for ${prevName}`);
+  const diff = cur - prev;
+  if (diff === 0) return el('span', { class: 'delta same' }, `= same as ${prevName}`);
+  const up = diff > 0;
+  const good = kind === 'time' ? !up : kind === 'pct' ? up : null;
+  const amount = kind === 'time' ? fmtDur(Math.abs(diff)) : kind === 'pct' ? `${Math.abs(diff)} pts` : Math.abs(diff);
+  const words = kind === 'time' ? (up ? 'slower' : 'faster') : (up ? 'more' : 'fewer');
+  const text = kind === 'pct' || compact ? `${up ? '▲' : '▼'} ${amount} vs ${prevName}` : `${up ? '▲' : '▼'} ${amount} ${words} than ${prevName}`;
+  return el('span', { class: `delta ${good == null ? 'neutral' : good ? 'good' : 'bad'}` }, text);
+}
+
+function processingCard(p, ctx) {
+  let status = null;
+  const zone = p.count ? zoneOf(p.averageMinutes, p.targetMinutes) : 'none';
+  if (p.count && p.targetMinutes != null) {
+    const diff = Math.abs(p.averageMinutes - p.targetMinutes);
+    status = el('span', { class: `status z-${zone}` },
+      zone === 'ok' ? `✓ ${diff ? `${fmtDur(diff)} under target` : 'Right on target'}` : `⚠ ${fmtDur(diff)} over target`);
+  }
+  const prev = ctx.previous;
+  const stat = (value, label, chip, title) => el('div', { title }, el('b', {}, value), el('span', {}, label), chip);
+  return el('section', { class: `card proc z-${zone}`, 'aria-labelledby': 'proc-title' },
+    el('div', { class: 'eyebrow', id: 'proc-title' }, `AVERAGE ORDER PROCESSING TIME · ${ctx.title.toUpperCase()}`),
+    el('div', { class: 'procgrid' },
+      el('div', { class: 'procleft' },
+        p.count
+          ? el('div', { class: 'hero' }, el('span', { class: 'heronum' }, fmtDur(p.averageMinutes)), status)
+          : el('div', { class: 'hero' }, el('span', { class: 'heronum muted' }, '—')),
+        p.count ? deltaChip(p.averageMinutes, prev.averageMinutes, 'time', ctx.prevName) : null,
+        el('p', { class: 'muted' }, p.count
+          ? 'From order received to Ready for collection, in working time.'
+          : `No orders reached Ready for collection ${ctx.periodWord}${ctx.isCurrent ? ' yet' : ''}.`),
+        p.count && el('div', { class: 'procstats four' },
+          stat(fmtDur(p.medianMinutes), 'Median', deltaChip(p.medianMinutes, prev.medianMinutes, 'time', ctx.prevShort, true), `Half of the orders ${ctx.periodWord} were faster than this`),
+          stat(p.onTimePct == null ? '—' : `${p.onTimePct}%`, 'On time', deltaChip(p.onTimePct, prev.onTimePct, 'pct', ctx.prevShort, true), 'Share of completed orders that were ready within the target'),
+          stat(p.count, 'Completed', deltaChip(p.count, prev.count, 'count', ctx.prevShort, true)),
+          stat(p.targetMinutes == null ? 'Not set' : fmtDur(p.targetMinutes), 'Target'))),
+      p.count && el('div', { class: 'procright' },
+        dotTimeline(p),
+        p.targetMinutes != null && el('div', { class: 'zones', 'aria-hidden': 'true' },
+          el('span', { class: 'zk ok' }, 'On target'), el('span', { class: 'zk warn' }, 'A little over (up to 1½× target)'), el('span', { class: 'zk bad' }, 'Well over')),
+        el('p', { class: 'muted small' }, p.medianMinutes < p.averageMinutes
+          ? 'The median (half the orders were faster) is lower than the average, so a few slow orders are pulling the average up.'
+          : 'The median is the time half of the orders beat.'))));
+}
+
+// Fast -> slow: teal, green, yellow, orange, red. Each group also has its own label, so colour is never the only cue.
+const SPEED_COLOURS = ['#12b886', '#40c057', '#f2b705', '#fd7e14', '#e03131'];
+
+/** "How quickly are we processing orders?": one two-tone medicine capsule per time group. */
+function processingBars(p, ctx) {
+  const card = el('section', { class: 'card speed', 'aria-labelledby': 'dist-title' },
+    el('div', { class: 'speedhead' },
+      el('h2', { id: 'dist-title' }, 'How quickly are we processing orders?'),
+      el('span', { class: 'muted' }, p.count ? `${p.count} ${p.count === 1 ? 'order' : 'orders'} completed ${ctx.periodWord}` : '')));
+  if (!p.count) {
+    card.append(el('p', { class: 'empty' }, `No orders reached Ready for collection ${ctx.periodWord}${ctx.isCurrent ? ' yet' : ''}.`));
+    return card;
+  }
+  const labels = ['0–15 min', '16–30 min', '31–60 min', '61–120 min', 'Over 120 min'];
+  const list = el('div', { class: 'pills', role: 'list' });
+  p.buckets.forEach((b, i) => {
+    const pct = Math.round((b.count / p.count) * 100);
+    const pill = el('div', { class: 'pill-cap', 'aria-hidden': 'true' });
+    pill.style.borderColor = SPEED_COLOURS[i];
+    const fill = el('div', { class: 'pill-fill' });
+    fill.style.width = `${b.count ? Math.max(4, (b.count / p.count) * 100) : 0}%`;
+    fill.style.background = SPEED_COLOURS[i];
+    if (b.count === p.count) fill.classList.add('full');
+    pill.append(fill);
+    list.append(el('div', { class: 'pillrow', role: 'listitem', title: `${b.label}: ${b.count} ${b.count === 1 ? 'order' : 'orders'} (${pct}%)` },
+      el('span', { class: 'pilllabel' }, labels[i]),
+      pill,
+      el('span', { class: 'pillval' }, el('b', {}, `${pct}%`), el('small', {}, `${b.count}`))));
+  });
+  card.append(list);
+  card.append(el('p', { class: 'muted small speedfoot' }, 'Working time from received to Ready for collection. Fast groups are teal and green, slow groups orange and red.'));
+  return card;
+}
+
+/** Smooth curve through points (Catmull-Rom as cubic Béziers), y kept inside [minY, maxY]. */
+function smoothPath(pts, minY, maxY) {
+  if (pts.length === 1) return `M ${pts[0][0]} ${pts[0][1]}`;
+  const clampY = (y) => Math.min(maxY, Math.max(minY, y));
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] ?? p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, clampY(p1[1] + (p2[1] - p0[1]) / 6)];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, clampY(p2[1] - (p3[1] - p1[1]) / 6)];
+    d += ` C ${c1[0].toFixed(1)} ${c1[1].toFixed(1)}, ${c2[0].toFixed(1)} ${c2[1].toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/** "Are we improving?": a soft curve of the average under a pale "over target" band. */
+function trendCard(a, ctx) {
+  const rows = a.trend;
+  const target = a.current.targetMinutes;
+  const vals = rows.map((r) => r.averageMinutes).filter((v) => v != null);
+  const unit = a.period === 'week' ? 'weeks' : 'months';
+  // Badge: the chosen period against the earliest period on the chart that has data
+  const sel = rows.find((r) => r.offset === a.offset);
+  const first = rows.find((r) => r.averageMinutes != null);
+  let badge = null;
+  if (sel?.averageMinutes != null && first && first !== sel) {
+    const diff = sel.averageMinutes - first.averageMinutes;
+    badge = el('span', { class: `trendbadge ${diff < 0 ? 'good' : diff > 0 ? 'bad' : 'flat'}` },
+      diff === 0 ? `= same as ${first.short}` : `${diff < 0 ? '▼' : '▲'} ${fmtDur(Math.abs(diff))} ${diff < 0 ? 'faster' : 'slower'} than ${first.short}`);
+  }
+  const card = el('section', { class: 'card trendcard', 'aria-labelledby': 'trend-title' },
+    el('div', { class: 'trendhead' },
+      el('div', {}, el('h2', { id: 'trend-title' }, 'Are we improving?'),
+        el('p', { class: 'muted' }, `Average processing time, last ${rows.length} ${unit}. Lower is better. Click a point to open that period.`)),
+      badge));
+  if (!vals.length) {
+    card.append(el('p', { class: 'empty' }, 'No completed orders in these periods yet.'));
+    return card;
+  }
+  const W = 640, H = 220, L = 24, R = 24, T = 18, B = 34;
+  const yMax = Math.max(...vals, target ?? 0) * 1.3 || 60;
+  const xs = (i) => L + (rows.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (rows.length - 1));
+  const ys = (v) => T + (1 - v / yMax) * (H - T - B);
+  const base = ys(0);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', class: 'trend', role: 'img',
+    'aria-label': rows.map((r) => `${r.label}: ${r.averageMinutes == null ? 'no orders' : fmtDur(r.averageMinutes)}`).join('; ') });
+  const text = (x, y, str, anchor, cls) => { const t = svgEl('text', { x, y, 'text-anchor': anchor, class: cls }); t.textContent = str; return t; };
+
+  const defs = svgEl('defs', {});
+  const gid = `trend-area-${++dotTimeline.n}`;
+  const g = svgEl('linearGradient', { id: gid, x1: 0, x2: 0, y1: 0, y2: 1 });
+  g.append(svgEl('stop', { offset: 0, 'stop-color': '#1d9e75', 'stop-opacity': 0.28 }), svgEl('stop', { offset: 1, 'stop-color': '#1d9e75', 'stop-opacity': 0.02 }));
+  defs.append(g);
+  svg.append(defs);
+
+  // Pale "over target" band from the top of the chart down to the target line
+  if (target != null) {
+    const ty = ys(target);
+    svg.append(svgEl('rect', { x: L - 10, y: T - 8, width: W - L - R + 20, height: Math.max(0, ty - T + 8), rx: 12, fill: '#fdeeee' }));
+    svg.append(text(L - 2, T + 8, 'Over target', 'start', 'tr-over'));
+    svg.append(svgEl('line', { x1: L - 10, x2: W - R + 10, y1: ty, y2: ty, stroke: '#888780', 'stroke-width': 1.2, 'stroke-dasharray': '5 5' }));
+    svg.append(text(W - R + 6, ty - 7, `Target ${fmtDur(target)}`, 'end', 'tr-target'));
+  }
+  svg.append(svgEl('line', { x1: L - 10, x2: W - R + 10, y1: base, y2: base, stroke: '#e3e7ea', 'stroke-width': 1 }));
+
+  // Curve and soft area, broken where a period has no completed orders
+  const runs = [];
+  let run = [];
+  rows.forEach((r, i) => {
+    if (r.averageMinutes == null) { if (run.length) runs.push(run); run = []; return; }
+    run.push([xs(i), ys(r.averageMinutes)]);
+  });
+  if (run.length) runs.push(run);
+  for (const pts of runs) {
+    const line = smoothPath(pts, T, base);
+    if (pts.length > 1) {
+      svg.append(svgEl('path', { d: `${line} L ${pts.at(-1)[0].toFixed(1)} ${base} L ${pts[0][0].toFixed(1)} ${base} Z`, fill: `url(#${gid})` }));
+    }
+    svg.append(svgEl('path', { d: line, class: 'trend-line', fill: 'none', stroke: '#1d9e75', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  }
+
+  const wrap = el('div', { class: 'trendwrap' }, svg);
+  const tip = el('div', { class: 'tip', role: 'tooltip', hidden: true });
+  wrap.append(tip);
+  const zoneFill = { ok: '#1d9e75', warn: '#c27c00', bad: '#c0281c', none: '#2a78d6' };
+  const zoneDark = { ok: '#0f6e56', warn: '#9a6200', bad: '#a3200f', none: '#22407a' };
+  rows.forEach((r, i) => {
+    const isSel = r.offset === a.offset;
+    svg.append(text(xs(i), H - 8, r.short, 'middle', isSel ? 'tr-x sel' : 'tr-x'));
+    if (r.averageMinutes == null) {
+      svg.append(svgEl('circle', { cx: xs(i), cy: base, r: 3.5, fill: '#ffffff', stroke: '#c3cbd0', 'stroke-width': 1.5 }));
+    } else {
+      const z = zoneOf(r.averageMinutes, target);
+      const cy = ys(r.averageMinutes);
+      if (isSel) {
+        svg.append(svgEl('circle', { cx: xs(i), cy, r: 9, fill: zoneDark[z], stroke: '#ffffff', 'stroke-width': 3 }));
+        const label = fmtDur(r.averageMinutes);
+        const bw = label.length * 7.2 + 22;
+        const below = cy + 40 < base;
+        const by = below ? cy + 14 : cy - 38;
+        const bx = Math.max(2, Math.min(W - bw - 2, xs(i) - bw / 2));
+        svg.append(svgEl('rect', { x: bx, y: by, width: bw, height: 24, rx: 12, fill: zoneDark[z] }));
+        svg.append(text(bx + bw / 2, by + 16.5, label, 'middle', 'tr-pill'));
+      } else {
+        svg.append(svgEl('circle', { cx: xs(i), cy, r: 5, fill: zoneFill[z], stroke: '#ffffff', 'stroke-width': 2 }));
+      }
+    }
+    // Large invisible hit area: hover for details, click to open that period
+    const hit = svgEl('rect', { x: xs(i) - 24, y: 0, width: 48, height: H, fill: 'transparent', class: 'tr-hit' });
+    hit.addEventListener('mousemove', (e) => {
+      tip.replaceChildren(el('b', {}, r.label), el('br'),
+        r.averageMinutes == null ? 'No completed orders' : `Average ${fmtDur(r.averageMinutes)} · median ${fmtDur(r.medianMinutes)}`,
+        r.averageMinutes == null ? '' : el('br'), r.averageMinutes == null ? '' : `${r.count} completed${r.onTimePct == null ? '' : ` · ${r.onTimePct}% on time`}`);
+      tip.hidden = false;
+      const box = wrap.getBoundingClientRect();
+      tip.style.left = `${Math.min(e.clientX - box.left + 14, box.width - 190)}px`;
+      tip.style.top = `${e.clientY - box.top + 14}px`;
+    });
+    hit.addEventListener('mouseleave', () => { tip.hidden = true; });
+    hit.addEventListener('click', () => go(hrefWith('/dashboard', { p: a.period, o: r.offset || null })));
+    svg.append(hit);
+  });
+  card.append(wrap);
+  // The same figures as a table (newest first)
+  card.append(el('div', { class: 'tablewrap trendtable' }, el('table', {},
+    el('thead', {}, el('tr', {}, [a.period === 'week' ? 'Week' : 'Month', 'Average', 'Median', 'On time', 'Completed'].map((h) => el('th', { scope: 'col' }, h)))),
+    el('tbody', {}, [...rows].reverse().map((r) => el('tr', { class: r.offset === a.offset ? 'sel' : null },
+      el('td', {}, el('a', { href: hrefWith('/dashboard', { p: a.period, o: r.offset || null }) }, r.label)),
+      el('td', { class: `num z-${r.averageMinutes == null ? 'none' : zoneOf(r.averageMinutes, target)}` }, r.averageMinutes == null ? '—' : fmtDur(r.averageMinutes)),
+      el('td', { class: 'num' }, r.medianMinutes == null ? '—' : fmtDur(r.medianMinutes)),
+      el('td', { class: 'num' }, r.onTimePct == null ? '—' : `${r.onTimePct}%`),
+      el('td', { class: 'num' }, r.count)))))));
+  return card;
+}
+
+/** Period switcher: week or month, step back and forward. */
+function periodBar(a) {
+  const isWeek = a.period === 'week';
+  const to = (p, o) => go(hrefWith('/dashboard', { p, o: o || null }));
+  return el('div', { class: 'card periodbar' },
+    el('div', { class: 'seg', role: 'group', 'aria-label': 'Period' },
+      el('button', { type: 'button', 'aria-pressed': String(isWeek), onclick: () => to('week', 0) }, 'Week'),
+      el('button', { type: 'button', 'aria-pressed': String(!isWeek), onclick: () => to('month', 0) }, 'Month')),
+    el('div', { class: 'pnav' },
+      el('button', { class: 'btn out sm', type: 'button', disabled: a.offset >= a.maxOffset, onclick: () => to(a.period, a.offset + 1), 'aria-label': `Earlier ${a.period}` }, '◀ Earlier'),
+      el('div', { class: 'plabel' }, el('b', {}, periodTitle(a)), el('span', {}, a.label + (a.isCurrent ? ' · so far' : ''))),
+      el('button', { class: 'btn out sm', type: 'button', disabled: a.isCurrent, onclick: () => to(a.period, a.offset - 1), 'aria-label': `Later ${a.period}` }, 'Later ▶')),
+    !a.isCurrent && el('button', { class: 'btn link', type: 'button', onclick: () => to(a.period, 0) }, `Back to this ${a.period}`),
+    el('span', { class: 'muted pcompare' }, `Compared with ${prevName(a)} (${a.previous.label})`));
+}
+function periodTitle(a) {
+  if (a.offset === 0) return `This ${a.period}`;
+  if (a.offset === 1) return `Last ${a.period}`;
+  return a.period === 'week' ? `Week of ${a.label}` : a.label;
+}
+function prevName(a) {
+  if (a.offset === 0) return `last ${a.period}`;
+  return `the ${a.period} before`;
+}
+
+// ---------- "Right now": big numbers, one simple shape per step ----------
+// The shapes fill up as an order moves along: empty square -> half circle -> full circle.
+// Only "Delayed" is solid red, so it is the one thing the eye goes to first.
+function nowShape(kind) {
+  const svg = svgEl('svg', { viewBox: '0 0 36 36', width: 36, height: 36, class: 'nshape', 'aria-hidden': 'true' });
+  if (kind === 'delayed') {
+    svg.append(svgEl('circle', { cx: 18, cy: 18, r: 17, fill: '#d03b3b' }));
+    svg.append(svgEl('path', { d: 'M18 10v10', stroke: '#ffffff', 'stroke-width': 3.2, 'stroke-linecap': 'round' }));
+    svg.append(svgEl('circle', { cx: 18, cy: 26, r: 2, fill: '#ffffff' }));
+  } else if (kind === 'to_prepare') {
+    svg.append(svgEl('rect', { x: 3, y: 3, width: 30, height: 30, rx: 7, fill: 'none', stroke: '#2a78d6', 'stroke-width': 3 }));
+  } else if (kind === 'preparing') {
+    svg.append(svgEl('path', { d: 'M18 3 A15 15 0 0 1 18 33 Z', fill: '#e39a0b' }));
+    svg.append(svgEl('circle', { cx: 18, cy: 18, r: 15, fill: 'none', stroke: '#e39a0b', 'stroke-width': 3 }));
+  } else if (kind === 'shelf') {
+    svg.append(svgEl('circle', { cx: 18, cy: 18, r: 16.5, fill: '#0e8a5f' }));
+  } else if (kind === 'cancelled') {
+    // Neutral grey "stopped" circle: red stays reserved for delays
+    svg.append(svgEl('circle', { cx: 18, cy: 18, r: 15, fill: 'none', stroke: '#6b7780', 'stroke-width': 3 }));
+    svg.append(svgEl('path', { d: 'M8.5 27.5 L27.5 8.5', stroke: '#6b7780', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+  } else {
+    svg.append(svgEl('path', { d: 'M18 3.5 L33 31.5 L3 31.5 Z', fill: '#6c5ce7', 'stroke-linejoin': 'round' }));
+  }
+  return svg;
+}
+
+function nowSection(d) {
+  const dl = d.delayed;
+  const delayedAll = d.breakdown.find((s) => s.key === 'delayed')?.count ?? 0;
+  const cell = (kind, n, label, sub, href, extra = '') => el(href ? 'a' : 'div', { class: `ncell n-${kind}${extra}`, href },
+    nowShape(kind),
+    el('div', { class: 'nnum' }, n),
+    el('div', { class: 'nlabel' }, label),
+    el('div', { class: 'nsub' }, sub));
+  const delayed = dl.configured
+    ? cell('delayed', dl.today, 'Delayed today', delayedAll === 1 ? '1 delayed in total →' : `${delayedAll} delayed in total →`, '#/delayed', dl.today ? ' hot' : '')
+    : cell('delayed', '—', 'Delayed', 'Set a processing target first', session.user.role === 'staff' ? '#/delayed' : '#/settings');
+  return el('section', { class: 'nowrow', 'aria-label': 'Right now' },
+    delayed,
+    cell('to_prepare', d.toPrepare, 'To prepare', 'Recorded, not started', hrefWith('/orders', { status: 'to_prepare' })),
+    cell('preparing', d.preparing, 'Preparing', 'Being prepared now', hrefWith('/orders', { status: 'preparing' })),
+    cell('shelf', d.onShelf, 'On the shelf', 'Ready or not collected', hrefWith('/orders', { status: 'ready' })),
+    cell('collected', d.collectedToday, 'Collected today', 'Handed over today', null),
+    cell('cancelled', d.cancelled.today, 'Cancelled today', `${d.cancelled.thisWeek} this week →`, hrefWith('/orders', { status: 'cancelled' })));
+}
+
+// ---------- dashboard ----------
+async function viewDashboard(params) {
+  const period = params.get('p') === 'month' ? 'month' : 'week';
+  const offset = Math.max(0, parseInt(params.get('o') || '0', 10) || 0);
+  const [d, a] = await Promise.all([api('GET', '/api/dashboard'), api('GET', `/api/analytics?period=${period}&offset=${offset}`)]);
+  const ctx = {
+    title: periodTitle(a),
+    periodWord: a.offset === 0 ? `this ${a.period}` : a.offset === 1 ? `last ${a.period}` : `in ${a.label}`,
+    isCurrent: a.isCurrent,
+    previous: a.previous,
+    prevName: prevName(a),
+    prevShort: a.period === 'week' ? 'prev. wk' : 'prev. mth',
+  };
+  return renderDashboard(d, a, ctx);
+}
+
+function renderDashboard(d, a, ctx) {
+  const dl = d.delayed;
+  mount(shell('dashboard',
+    el('h1', {}, 'Pharmacy Dashboard'),
+    el('h2', { class: 'section' }, 'Right now'),
+    nowSection(d),
+    statusPie(d.breakdown),
+    dl.configured && dl.last30 > dl.today && el('p', {}, el('a', { href: hrefWith('/delayed', { range: '30d' }) }, `${dl.last30} delayed orders received in the last 30 days →`)),
+    el('h2', { class: 'section' }, 'Performance'),
+    periodBar(a),
+    processingCard(a.current, ctx),
+    trendCard(a, ctx),
+    processingBars(a.current, ctx),
+    el('p', { class: 'muted small' }, 'Performance figures count orders when they reach Ready for collection, in working time. "On time" uses the processing target set now.')));
+}
+
+// ---------- delayed orders ----------
+async function viewDelayed(params) {
+  const q = {
+    range: params.get('range') || 'today',
+    from: params.get('from') || '',
+    to: params.get('to') || '',
+    q: params.get('q') || '',
+    sort: params.get('sort') || 'oldest',
+    page: params.get('page') || '1',
+  };
+  let data = null, err = null;
+  if (q.range !== 'custom' || (q.from && q.to)) {
+    try { data = await api('GET', `/api/delayed?${new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString()}`); }
+    catch (ex) { if (ex.status === 401) return; err = ex.message; }
+  }
+  const set = (changes) => go(hrefWith('/delayed', { ...q, page: null, ...changes }));
+
+  const rangeBtn = (value, label) => el('button', { type: 'button', 'aria-pressed': String(q.range === value), onclick: () => set({ range: value, from: value === 'custom' ? q.from : null, to: value === 'custom' ? q.to : null }) }, label);
+  const fromI = el('input', { type: 'date', id: 'from', value: q.from });
+  const toI = el('input', { type: 'date', id: 'to', value: q.to });
+  const search = el('input', { type: 'text', id: 'refsearch', value: q.q, maxlength: 6, placeholder: 'e.g. K7Q2MX', autocomplete: 'off', class: 'mono' });
+  const sortSel = el('select', { id: 'sort', onchange: () => set({ sort: sortSel.value }) },
+    [['oldest', 'Oldest first'], ['overdue', 'Most overdue first'], ['newest', 'Newest first']].map(([v, l]) => el('option', { value: v, selected: q.sort === v }, l)));
+
+  const filters = el('div', { class: 'card' },
+    el('div', { class: 'filters' },
+      el('div', {}, el('div', { class: 'f muted', style: null }, el('b', {}, 'Date received')),
+        el('div', { class: 'seg', role: 'group', 'aria-label': 'Date received' },
+          rangeBtn('today', 'Today'), rangeBtn('7d', 'Last 7 days'), rangeBtn('30d', 'Last 30 days'), rangeBtn('custom', 'Custom range'))),
+      q.range === 'custom' && el('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); set({ range: 'custom', from: fromI.value, to: toI.value }); } },
+        el('label', { class: 'f', for: 'from' }, 'From', fromI), el('label', { class: 'f', for: 'to' }, 'To', toI),
+        el('button', { class: 'btn out', type: 'submit' }, 'Apply')),
+      el('form', { class: 'row', role: 'search', onsubmit: (e) => { e.preventDefault(); set({ q: search.value.trim().toUpperCase() }); } },
+        el('label', { class: 'f', for: 'refsearch' }, 'Search by order reference', search),
+        el('button', { class: 'btn out', type: 'submit' }, 'Search'),
+        q.q && el('button', { class: 'btn link', type: 'button', onclick: () => set({ q: null }) }, 'Clear')),
+      el('label', { class: 'f', for: 'sort' }, 'Sort', sortSel)));
+
+  let body;
+  if (err) body = message({ kind: 'err', text: err });
+  else if (!data) body = el('p', { class: 'muted' }, 'Choose a start and end date, then press Apply.');
+  else if (!data.configured) body = message({ kind: 'warn', text: 'No processing target has been set, so no order can be counted as delayed. A manager or admin sets it in Settings.' });
+  else {
+    const rangeText = data.range.from === data.range.to ? fmtDate(data.range.from) : `${fmtDate(data.range.from)} to ${fmtDate(data.range.to)}`;
+    body = el('div', {},
+      el('p', { class: 'count' }, el('b', {}, data.total), ` delayed ${data.total === 1 ? 'order' : 'orders'} received ${rangeText}${q.q ? `, reference starting "${q.q}"` : ''}`),
+      el('div', { class: 'tablewrap' },
+        el('table', {},
+          el('thead', {}, el('tr', {}, ['Order ref', 'Patient', 'Received', 'Status', 'Time since received', 'Over target', 'Reason for delay', ''].map((h) => el('th', { scope: 'col' }, h)))),
+          el('tbody', {}, data.rows.length ? data.rows.map((r) => el('tr', {},
+            el('td', { class: 'mono' }, el('b', {}, r.reference)),
+            el('td', { class: 'num' }, r.patient),
+            el('td', { class: 'num' }, fmtDateTime(r.receivedAt)),
+            el('td', {}, pill(STATUS_KEY[r.status], r.status)),
+            el('td', { class: 'num' }, fmtDur(r.elapsedMinutes)),
+            el('td', { class: 'num over' }, `+${fmtDur(r.overMinutes)}`),
+            el('td', {}, r.delayReason || el('span', { class: 'muted' }, 'Not recorded')),
+            el('td', {}, el('a', { class: 'btn out sm', href: `#/order/${r.reference}` }, 'View'))))
+            : el('tr', {}, el('td', { colspan: 8, class: 'empty' }, 'No delayed orders for this filter.'))))),
+      data.pages > 1 && el('div', { class: 'pager' },
+        el('button', { class: 'btn out sm', type: 'button', disabled: data.page <= 1, onclick: () => go(hrefWith('/delayed', { ...q, page: data.page - 1 })) }, '← Previous'),
+        el('span', {}, `Page ${data.page} of ${data.pages}`),
+        el('button', { class: 'btn out sm', type: 'button', disabled: data.page >= data.pages, onclick: () => go(hrefWith('/delayed', { ...q, page: data.page + 1 })) }, 'Next →')));
+  }
+
+  mount(shell('delayed',
+    el('h1', {}, 'Delayed Orders – Action Required'),
+    el('p', { class: 'sub' }, data?.configured
+      ? `Orders not yet ready for collection that have taken longer than the processing target of ${fmtDur(data.targetMinutes)} of working time. Times count working hours only.`
+      : 'Orders not yet ready for collection that have taken longer than the processing target.'),
+    filters, body));
+}
+
+// ---------- active orders ----------
+async function viewOrders(params) {
+  const q = { status: params.get('status') || '', q: params.get('q') || '', page: params.get('page') || '1' };
+  const data = await api('GET', `/api/orders?${new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString()}`);
+  const set = (c) => go(hrefWith('/orders', { ...q, page: null, ...c }));
+  const tab = (v, l) => el('button', { type: 'button', 'aria-pressed': String(q.status === v), onclick: () => set({ status: v || null }) }, l);
+  const search = el('input', { type: 'text', id: 'refsearch', value: q.q, maxlength: 6, class: 'mono', autocomplete: 'off' });
+  mount(shell('orders',
+    el('h1', {}, q.status === 'cancelled' ? 'Cancelled orders' : 'Active orders'),
+    el('p', { class: 'sub' }, q.status === 'cancelled'
+      ? 'Most recently cancelled first. Open an order to see who cancelled it, when and why.'
+      : 'Orders that are not collected or cancelled yet, oldest first. Open an order to change its status.'),
+    el('div', { class: 'card filters' },
+      el('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, tab('', 'All active'), tab('to_prepare', 'To prepare'), tab('preparing', 'Preparing'), tab('ready', 'Ready'), tab('not_collected', 'Not collected'), tab('cancelled', 'Cancelled')),
+      el('form', { class: 'row', role: 'search', onsubmit: (e) => { e.preventDefault(); set({ q: search.value.trim().toUpperCase() }); } },
+        el('label', { class: 'f', for: 'refsearch' }, 'Order reference', search), el('button', { class: 'btn out', type: 'submit' }, 'Search'))),
+    el('p', { class: 'count' }, el('b', { style: null }, data.total), ` ${data.total === 1 ? 'order' : 'orders'}`),
+    el('div', { class: 'tablewrap' }, el('table', {},
+      el('thead', {}, el('tr', {}, ['Order ref', 'Patient', 'Received', 'Status', 'Collection date', ''].map((h) => el('th', { scope: 'col' }, h)))),
+      el('tbody', {}, data.rows.length ? data.rows.map((r) => el('tr', {},
+        el('td', { class: 'mono' }, el('b', {}, r.reference)), el('td', { class: 'num' }, r.patient), el('td', { class: 'num' }, fmtDateTime(r.receivedAt)),
+        el('td', {}, pill(r.status, r.statusLabel)), el('td', { class: 'num' }, fmtDate(r.collectionDate)),
+        el('td', {}, el('a', { class: 'btn out sm', href: `#/order/${r.reference}` }, 'Open'))))
+        : el('tr', {}, el('td', { colspan: 6, class: 'empty' }, 'No orders here.'))))),
+    data.pages > 1 && el('div', { class: 'pager' },
+      el('button', { class: 'btn out sm', type: 'button', disabled: data.page <= 1, onclick: () => go(hrefWith('/orders', { ...q, page: data.page - 1 })) }, '← Previous'),
+      el('span', {}, `Page ${data.page} of ${data.pages}`),
+      el('button', { class: 'btn out sm', type: 'button', disabled: data.page >= data.pages, onclick: () => go(hrefWith('/orders', { ...q, page: data.page + 1 })) }, 'Next →'))));
+}
+
+// ---------- order details ----------
+async function viewOrder(ref) {
+  let o;
+  try { o = await api('GET', `/api/orders/${encodeURIComponent(ref)}`); }
+  catch (ex) {
+    if (ex.status === 401) return;
+    mount(shell('orders', el('h1', {}, 'Order not found'), message({ kind: 'err', text: ex.message }), el('a', { href: '#/orders' }, '← Back to active orders')));
+    return;
+  }
+  const box = el('div');
+  const reasonInput = el('textarea', { id: 'reason', maxlength: 300 }, o.delayReason || '');
+  const cancelReason = el('input', { type: 'text', id: 'cancelReason', maxlength: 200, placeholder: 'Why is it being cancelled?' });
+  async function move(to) {
+    try {
+      if (to === 'cancelled' && cancelReason.value.trim().length < 3) throw new Error('Type the reason for cancelling first.');
+      await api('POST', `/api/orders/${o.reference}/status`, { from: o.status, to, reason: to === 'cancelled' ? cancelReason.value.trim() : undefined });
+      flash = { kind: 'ok', text: `Order ${o.reference} is now: ${o.nextStatuses.find((s) => s.status === to).label}.` };
+      render();
+    } catch (ex) { if (ex.status !== 401) box.replaceChildren(message({ kind: 'err', text: ex.message })); }
+  }
+  const closed = ['collected', 'cancelled'].includes(o.status);
+  mount(shell('orders',
+    el('p', {}, el('a', { href: '#/orders', onclick: (e) => { e.preventDefault(); if (!nav.back()) go('#/orders'); } }, '← Back')),
+    el('h1', {}, 'Order ', el('span', { class: 'mono' }, o.reference), ' ', pill(o.status, o.statusLabel)),
+    box,
+    o.delayed && message({ kind: 'err', text: `Delayed: ${fmtDur(o.elapsedMinutes)} of working time since it was received, ${fmtDur(o.overMinutes)} over the ${fmtDur(o.targetMinutes)} target.` }),
+    el('div', { class: 'card' }, el('div', { class: 'facts' },
+      el('div', {}, el('span', {}, 'Patient'), el('b', {}, o.patient.name)),
+      el('div', {}, el('span', {}, 'Date of birth'), el('b', {}, fmtDate(o.patient.dob))),
+      el('div', {}, el('span', {}, 'File number'), el('b', {}, o.patient.fileNumber || '—')),
+      el('div', {}, el('span', {}, 'Cellphone'), el('b', {}, o.patient.cellphone || '—')),
+      el('div', {}, el('span', {}, 'Received (server time)'), el('b', {}, fmtDateTime(o.receivedAt))),
+      el('div', {}, el('span', {}, 'Working time since received'), el('b', {}, o.elapsedMinutes == null ? 'Stopped (ready, collected or cancelled)' : fmtDur(o.elapsedMinutes))),
+      el('div', {}, el('span', {}, 'Collection date'), el('b', {}, fmtDate(o.collectionDate))),
+      el('div', {}, el('span', {}, 'Service area'), el('b', {}, o.serviceArea || '—')),
+      o.cancelReason && el('div', {}, el('span', {}, 'Reason cancelled'), el('b', {}, o.cancelReason)))),
+    !closed && el('div', { class: 'card' },
+      el('h2', {}, 'Change status'),
+      el('div', { class: 'actions' }, o.nextStatuses.filter((s) => s.status !== 'cancelled').map((s) =>
+        el('button', { class: 'btn pri', type: 'button', onclick: () => move(s.status) }, `Move to: ${s.label}`))),
+      o.nextStatuses.some((s) => s.status === 'cancelled') && el('div', { class: 'row', style: null },
+        el('label', { class: 'f', for: 'cancelReason', style: null }, 'Cancel this order', cancelReason),
+        el('button', { class: 'btn danger', type: 'button', onclick: () => move('cancelled') }, 'Cancel order'))),
+    !closed && el('form', { class: 'card', onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await api('POST', `/api/orders/${o.reference}/delay-reason`, { reason: reasonInput.value.trim() });
+        flash = { kind: 'ok', text: 'Reason for delay saved.' };
+        render();
+      } catch (ex) { if (ex.status !== 401) box.replaceChildren(message({ kind: 'err', text: ex.message })); }
+    } },
+    el('h2', {}, 'Reason for delay'),
+    el('label', { class: 'f', for: 'reason' }, 'What is holding this order up? Do not write medicine names.', reasonInput),
+    el('p'), el('button', { class: 'btn out', type: 'submit' }, 'Save reason')),
+    !closed ? null : o.delayReason && el('div', { class: 'card' }, el('h2', {}, 'Reason for delay'), el('p', {}, o.delayReason)),
+    el('h2', {}, 'History'),
+    el('div', { class: 'tablewrap' }, el('table', {},
+      el('thead', {}, el('tr', {}, ['When (server time)', 'What happened', 'By', 'Note'].map((h) => el('th', { scope: 'col' }, h)))),
+      el('tbody', {}, o.history.map((h) => el('tr', {},
+        el('td', { class: 'num' }, fmtDateTime(h.at)), el('td', {}, h.action), el('td', {}, h.by), el('td', {}, h.note || ''))))))));
+}
+
+// ---------- record an order ----------
+function viewNew() {
+  const f = {
+    patientName: el('input', { type: 'text', id: 'pn', maxlength: 100, required: true, autocomplete: 'off' }),
+    patientDob: el('input', { type: 'date', id: 'pd', required: true }),
+    fileNumber: el('input', { type: 'text', id: 'pf', maxlength: 20, autocomplete: 'off' }),
+    cellphone: el('input', { type: 'text', id: 'pc', maxlength: 20, inputmode: 'tel', autocomplete: 'off' }),
+    serviceArea: el('select', { id: 'sa' }, el('option', { value: '' }, '—'), ['Chronic', 'Outpatient', 'Other'].map((v) => el('option', { value: v }, v))),
+    collectionDate: el('input', { type: 'date', id: 'cd' }),
+  };
+  const box = el('div');
+  const btn = el('button', { class: 'btn pri', type: 'submit' }, 'Record order');
+  mount(shell('new',
+    el('h1', {}, 'Record an order'),
+    el('p', { class: 'sub' }, 'Record the order when you accept it. The server saves the received time; it cannot be typed or changed.'),
+    el('form', { class: 'card', onsubmit: async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      const body = Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value.trim() || undefined]));
+      try {
+        const r = await api('POST', '/api/orders', body);
+        flash = { kind: 'ok', text: `Order ${r.reference} recorded as To prepare.` };
+        go(`#/order/${r.reference}`);
+      } catch (ex) {
+        if (ex.status !== 401) box.replaceChildren(message({ kind: 'err', text: ex.message }));
+        btn.disabled = false;
+      }
+    } },
+    box,
+    el('div', { class: 'grid2' },
+      el('label', { class: 'f', for: 'pn' }, 'Name and surname *', f.patientName),
+      el('label', { class: 'f', for: 'pd' }, 'Date of birth *', f.patientDob),
+      el('label', { class: 'f', for: 'pf' }, 'File number (LRTH / PMI)', f.fileNumber),
+      el('label', { class: 'f', for: 'pc' }, 'Cellphone', f.cellphone),
+      el('label', { class: 'f', for: 'sa' }, 'Service area', f.serviceArea),
+      el('label', { class: 'f', for: 'cd' }, 'Collection date', f.collectionDate)),
+    el('p', { class: 'muted' }, 'Check the name and date of birth against the WhatsApp message or appointment card. Do not record medicine names here.'),
+    btn)));
+  f.patientName.focus();
+}
+
+// ---------- settings ----------
+async function viewSettings() {
+  const s = await api('GET', '/api/settings');
+  const can = s.canEdit;
+  const target = el('input', { type: 'number', id: 'target', min: 0.5, max: 720, step: 0.5, value: s.targetMinutes ? s.targetMinutes / 60 : '', required: true, disabled: !can });
+  const open = el('input', { type: 'time', id: 'open', value: s.open, required: true, disabled: !can });
+  const close = el('input', { type: 'time', id: 'close', value: s.close, required: true, disabled: !can });
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayBoxes = [1, 2, 3, 4, 5, 6, 0].map((d) => el('input', { type: 'checkbox', id: `d${d}`, value: d, checked: s.workDays.includes(d), disabled: !can }));
+  const hList = el('tbody');
+  const addHoliday = (h = { day: '', name: '' }) => {
+    const tr = el('tr', {},
+      el('td', {}, el('input', { type: 'date', value: h.day, 'aria-label': 'Holiday date', disabled: !can })),
+      el('td', {}, el('input', { type: 'text', value: h.name, maxlength: 60, 'aria-label': 'Holiday name', disabled: !can })),
+      el('td', {}, can && el('button', { class: 'btn link', type: 'button', onclick: () => tr.remove() }, 'Remove')));
+    hList.append(tr);
+  };
+  s.holidays.forEach(addHoliday);
+  const box = el('div');
+  mount(shell('settings',
+    el('h1', {}, 'Settings'),
+    el('p', { class: 'sub' }, can ? 'Only managers and admins can change these. Every change is recorded in the audit log.' : 'Only managers and admins can change these.'),
+    box,
+    el('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        const hours = Number(target.value);
+        if (!(hours >= 0.5)) throw new Error('Set a processing target of at least half an hour.');
+        await api('POST', '/api/settings', {
+          targetMinutes: Math.round(hours * 60),
+          open: open.value, close: close.value,
+          workDays: dayBoxes.filter((b) => b.checked).map((b) => Number(b.value)),
+          holidays: [...hList.querySelectorAll('tr')].map((tr) => {
+            const [d, n] = tr.querySelectorAll('input');
+            return { day: d.value, name: n.value.trim() };
+          }).filter((h) => h.day || h.name),
+        });
+        flash = { kind: 'ok', text: 'Settings saved.' };
+        render();
+      } catch (ex) { if (ex.status !== 401) { box.replaceChildren(message({ kind: 'err', text: ex.message })); window.scrollTo(0, 0); } }
+    } },
+    el('div', { class: 'card' },
+      el('h2', {}, 'Processing target'),
+      el('p', { class: 'muted' }, 'An order is delayed when it is still To prepare or Preparing after this much working time. There is no national standard built in: set the target your pharmacy has agreed.'),
+      el('label', { class: 'f', for: 'target' }, 'Target (working hours)', target)),
+    el('div', { class: 'card' },
+      el('h2', {}, 'Working hours'),
+      el('p', { class: 'muted' }, 'Only time inside these hours counts towards the target (South African time).'),
+      el('div', { class: 'row' }, el('label', { class: 'f', for: 'open' }, 'Opens', open), el('label', { class: 'f', for: 'close' }, 'Closes', close)),
+      el('p'),
+      el('fieldset', { style: null }, el('legend', {}, 'Working days'),
+        dayBoxes.map((b) => el('label', { for: b.id, style: null }, b, ` ${DAYS[Number(b.value)]}  `)))),
+    el('div', { class: 'card' },
+      el('h2', {}, 'Public holidays (no working time is counted)'),
+      el('p', { class: 'muted' }, 'Check this list every year against the official South African public holidays.'),
+      el('div', { class: 'tablewrap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Date'), el('th', {}, 'Name'), el('th', {}, ''))), hList)),
+      can && el('p', {}, el('button', { class: 'btn out sm', type: 'button', onclick: () => addHoliday() }, '+ Add a holiday'))),
+    can && el('button', { class: 'btn pri', type: 'submit' }, 'Save settings'))));
+}
+
+// ---------- users (admin) ----------
+async function viewUsers() {
+  const data = await api('GET', '/api/users');
+  const box = el('div');
+  const act = async (id, body, done) => {
+    try {
+      await api('POST', `/api/users/${id}`, body);
+      flash = { kind: 'ok', text: done };
+      render();
+    } catch (ex) { if (ex.status !== 401) box.replaceChildren(message({ kind: 'err', text: ex.message })); }
+  };
+  const nu = { username: el('input', { type: 'text', id: 'nu', maxlength: 40, required: true, autocomplete: 'off' }), name: el('input', { type: 'text', id: 'nn', maxlength: 80, required: true }),
+    role: el('select', { id: 'nr' }, ['staff', 'manager', 'admin'].map((r) => el('option', { value: r }, r))), password: el('input', { type: 'password', id: 'np', minlength: 10, required: true, autocomplete: 'new-password' }) };
+  mount(shell('users',
+    el('h1', {}, 'Users'),
+    el('p', { class: 'sub' }, 'Changing someone\'s role, status, password or two-step sign-in signs them out everywhere.'),
+    box,
+    el('div', { class: 'tablewrap' }, el('table', {},
+      el('thead', {}, el('tr', {}, ['Name', 'Username', 'Role', 'Status', 'Two-step', 'Actions'].map((h) => el('th', { scope: 'col' }, h)))),
+      el('tbody', {}, data.rows.map((u) => {
+        const roleSel = el('select', { 'aria-label': `Role for ${u.name}`, disabled: u.isYou }, ['staff', 'manager', 'admin'].map((r) => el('option', { value: r, selected: u.role === r }, r)));
+        roleSel.addEventListener('change', () => act(u.id, { role: roleSel.value }, `Role changed for ${u.name}.`));
+        const pw = el('input', { type: 'password', placeholder: 'New password', minlength: 10, autocomplete: 'new-password', 'aria-label': `New password for ${u.name}` });
+        return el('tr', {},
+          el('td', {}, u.name, u.isYou ? ' (you)' : ''), el('td', { class: 'mono' }, u.username), el('td', {}, roleSel),
+          el('td', {}, u.active ? (u.locked ? 'Locked (too many tries)' : 'Active') : 'Deactivated'),
+          el('td', {}, u.twoStep ? 'On' : 'Off'),
+          el('td', {}, el('div', { class: 'actions' },
+            !u.isYou && el('button', { class: 'btn out sm', type: 'button', onclick: () => act(u.id, { active: !u.active }, u.active ? `${u.name} deactivated.` : `${u.name} activated.`) }, u.active ? 'Deactivate' : 'Activate'),
+            u.locked && el('button', { class: 'btn out sm', type: 'button', onclick: () => act(u.id, { unlock: true }, `${u.name} unlocked.`) }, 'Unlock'),
+            !u.isYou && u.twoStep && el('button', { class: 'btn out sm', type: 'button', onclick: () => act(u.id, { resetTwoStep: true }, `Two-step sign-in reset for ${u.name}. They set it up again at next sign-in.`) }, 'Reset two-step'),
+            !u.isYou && el('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); act(u.id, { password: pw.value }, `Password reset for ${u.name}.`); } }, pw, el('button', { class: 'btn out sm', type: 'submit' }, 'Set password')))));
+      })))),
+    el('form', { class: 'card', style: null, onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await api('POST', '/api/users', { username: nu.username.value.trim(), name: nu.name.value.trim(), role: nu.role.value, password: nu.password.value });
+        flash = { kind: 'ok', text: `Account created for ${nu.name.value.trim()}. Give them the password in person.` };
+        render();
+      } catch (ex) { if (ex.status !== 401) box.replaceChildren(message({ kind: 'err', text: ex.message })); }
+    } },
+    el('h2', {}, 'Add a user'),
+    el('div', { class: 'grid2' }, el('label', { class: 'f', for: 'nn' }, 'Full name', nu.name), el('label', { class: 'f', for: 'nu' }, 'Username', nu.username),
+      el('label', { class: 'f', for: 'nr' }, 'Role', nu.role), el('label', { class: 'f', for: 'np' }, 'Temporary password (10+ characters)', nu.password)),
+    el('p'), el('button', { class: 'btn pri', type: 'submit' }, 'Add user'))));
+}
+
+// ---------- audit log ----------
+async function viewAudit(params) {
+  const p = params.get('page') || '1';
+  const data = await api('GET', `/api/audit?page=${encodeURIComponent(p)}&pageSize=50`);
+  const showIp = session.user.role === 'admin';
+  mount(shell('audit',
+    el('h1', {}, 'Audit log'),
+    el('p', { class: 'sub' }, 'Every sign-in, permission refusal, order view, status change and settings change. Nobody can edit or delete these entries. Order references are recorded, not patient details.'),
+    el('div', { class: 'tablewrap' }, el('table', {},
+      el('thead', {}, el('tr', {}, ['When', 'Who', 'Event', 'Detail', showIp && 'IP'].filter(Boolean).map((h) => el('th', { scope: 'col' }, h)))),
+      el('tbody', {}, data.rows.map((r) => el('tr', {},
+        el('td', { class: 'num' }, fmtDateTime(r.at)), el('td', {}, r.user), el('td', { class: 'mono' }, r.event), el('td', {}, r.detail || ''), showIp && el('td', { class: 'mono' }, r.ip || '')))))),
+    el('div', { class: 'pager' },
+      el('button', { class: 'btn out sm', type: 'button', disabled: data.page <= 1, onclick: () => go(`#/audit?page=${data.page - 1}`) }, '← Newer'),
+      el('span', {}, `Page ${data.page} of ${data.pages}`),
+      el('button', { class: 'btn out sm', type: 'button', disabled: data.page >= data.pages, onclick: () => go(`#/audit?page=${data.page + 1}`) }, 'Older →'))));
+}
+
+// ---------- my account ----------
+function viewAccount() {
+  const cur = el('input', { type: 'password', id: 'cur', autocomplete: 'current-password', required: true });
+  const nxt = el('input', { type: 'password', id: 'nxt', autocomplete: 'new-password', minlength: 10, required: true });
+  const box = el('div');
+  mount(shell('account',
+    el('h1', {}, 'My account'),
+    box,
+    el('form', { class: 'card', onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await api('POST', '/api/password', { current: cur.value, next: nxt.value });
+        flash = { kind: 'ok', text: 'Password changed. Your other sessions were signed out.' };
+        render();
+      } catch (ex) { if (ex.status !== 401) box.replaceChildren(message({ kind: 'err', text: ex.message })); }
+    } },
+    el('h2', {}, 'Change password'),
+    el('div', { class: 'grid2' }, el('label', { class: 'f', for: 'cur' }, 'Current password', cur), el('label', { class: 'f', for: 'nxt' }, 'New password (10+ characters)', nxt)),
+    el('p'), el('button', { class: 'btn pri', type: 'submit' }, 'Change password')),
+    el('div', { class: 'card' },
+      el('h2', {}, 'Two-step sign-in'),
+      session.user.twoStep
+        ? el('p', {}, 'On. Ask an admin to reset it if you lose your phone.')
+        : el('p', {}, 'Off. ', el('a', { href: '#/setup-2step' }, 'Turn it on')))));
+}
+
+// ---------- router ----------
+async function loadSession() {
+  try {
+    const r = await fetch('/api/session', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    session = r.ok ? await r.json() : null;
+  } catch { session = null; }
+}
+
+async function render() {
+  const { path, params } = parseHash();
+  if (!session) await loadSession();
+  try {
+    if (!session) return viewLogin();
+    if (session.mfa === 'code') return path === '/code' ? viewCode() : go('#/code');
+    if (session.mfa === 'setup') return viewSetup2Step(true);
+    const role = session.user.role;
+    if (path === '/login' || path === '/code') return go('#/dashboard');
+    if (path === '/dashboard') return await viewDashboard(params);
+    if (path === '/delayed') return await viewDelayed(params);
+    if (path === '/orders') return await viewOrders(params);
+    if (path.startsWith('/order/')) return await viewOrder(decodeURIComponent(path.slice(7)));
+    if (path === '/new') return viewNew();
+    if (path === '/account') return viewAccount();
+    if (path === '/setup-2step') return await viewSetup2Step(false);
+    if (path === '/settings' && role !== 'staff') return await viewSettings();
+    if (path === '/audit' && role !== 'staff') return await viewAudit(params);
+    if (path === '/users' && role === 'admin') return await viewUsers();
+    return go('#/dashboard');
+  } catch (ex) {
+    if (ex.status === 401) return;
+    mount(session ? shell('', message({ kind: 'err', text: ex.message })) : el('div', { class: 'center' }, message({ kind: 'err', text: ex.message })));
+  }
+}
+
+nav.onChange(render);
+render();
+
+</script>
+<script>
+document.querySelectorAll('[data-demo-user]').forEach((b) => b.addEventListener('click', () => window.demoSignIn(b.dataset.demoUser)));
+</script>
+</body>
+</html>

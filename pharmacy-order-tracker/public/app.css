@@ -69,7 +69,7 @@ textarea { resize: vertical; min-height: 70px; }
 
 /* "Right now": big quiet numbers, hairline dividers, one shape per step */
 /* Always one straight row of five. On narrow screens the row scrolls sideways inside itself. */
-.nowrow { display: grid; grid-template-columns: repeat(5, minmax(100px, 1fr)); background: #fff; border: 1px solid var(--line); border-radius: 18px; margin-bottom: 18px;
+.nowrow { display: grid; grid-template-columns: repeat(6, minmax(100px, 1fr)); background: #fff; border: 1px solid var(--line); border-radius: 18px; margin-bottom: 18px;
   overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .ncell { scroll-snap-align: start; }
 .ncell { position: relative; display: flex; flex-direction: column; padding: 20px 22px 18px; color: inherit; text-decoration: none; border-left: 1px solid var(--line); transition: background .2s; }

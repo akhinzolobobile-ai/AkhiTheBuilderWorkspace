@@ -10,6 +10,7 @@
     "create-admin": "node scripts/create-admin.js",
     "seed-demo": "node scripts/seed-demo.js",
     "demo-history": "node scripts/add-demo-history.js",
+    "build-demo": "node scripts/build-demo.js",
     "test": "node --test --test-concurrency=1 test/",
     "audit:deps": "npm audit --omit=dev"
   },

@@ -56,14 +56,22 @@ async function api(method, url, body) {
   return data;
 }
 
+// Navigation uses the address bar's #hash. The browser-only demo supplies window.APP_NAV to keep the
+// current screen in memory instead (shared page links cannot carry #/paths).
+const nav = window.APP_NAV || {
+  hash: () => location.hash,
+  set: (h) => { location.hash = h; },
+  onChange: (fn) => window.addEventListener('hashchange', fn),
+  back: () => { if (history.length > 1) { history.back(); return true; } return false; },
+};
 function parseHash() {
-  const raw = location.hash.replace(/^#/, '') || '/dashboard';
+  const raw = nav.hash().replace(/^#/, '') || '/dashboard';
   const [path, qs] = raw.split('?');
   return { path, params: new URLSearchParams(qs || '') };
 }
 function go(hash) {
-  if (location.hash === hash) render();
-  else location.hash = hash;
+  if (nav.hash() === hash) render();
+  else nav.set(hash);
 }
 const hrefWith = (path, params) => `#${path}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '')).toString()}`;
 
@@ -603,6 +611,10 @@ function nowShape(kind) {
     svg.append(svgEl('circle', { cx: 18, cy: 18, r: 15, fill: 'none', stroke: '#e39a0b', 'stroke-width': 3 }));
   } else if (kind === 'shelf') {
     svg.append(svgEl('circle', { cx: 18, cy: 18, r: 16.5, fill: '#0e8a5f' }));
+  } else if (kind === 'cancelled') {
+    // Neutral grey "stopped" circle: red stays reserved for delays
+    svg.append(svgEl('circle', { cx: 18, cy: 18, r: 15, fill: 'none', stroke: '#6b7780', 'stroke-width': 3 }));
+    svg.append(svgEl('path', { d: 'M8.5 27.5 L27.5 8.5', stroke: '#6b7780', 'stroke-width': 3, 'stroke-linecap': 'round' }));
   } else {
     svg.append(svgEl('path', { d: 'M18 3.5 L33 31.5 L3 31.5 Z', fill: '#6c5ce7', 'stroke-linejoin': 'round' }));
   }
@@ -625,7 +637,8 @@ function nowSection(d) {
     cell('to_prepare', d.toPrepare, 'To prepare', 'Recorded, not started', hrefWith('/orders', { status: 'to_prepare' })),
     cell('preparing', d.preparing, 'Preparing', 'Being prepared now', hrefWith('/orders', { status: 'preparing' })),
     cell('shelf', d.onShelf, 'On the shelf', 'Ready or not collected', hrefWith('/orders', { status: 'ready' })),
-    cell('collected', d.collectedToday, 'Collected today', 'Handed over today', null));
+    cell('collected', d.collectedToday, 'Collected today', 'Handed over today', null),
+    cell('cancelled', d.cancelled.today, 'Cancelled today', `${d.cancelled.thisWeek} this week →`, hrefWith('/orders', { status: 'cancelled' })));
 }
 
 // ---------- dashboard ----------
@@ -741,10 +754,12 @@ async function viewOrders(params) {
   const tab = (v, l) => el('button', { type: 'button', 'aria-pressed': String(q.status === v), onclick: () => set({ status: v || null }) }, l);
   const search = el('input', { type: 'text', id: 'refsearch', value: q.q, maxlength: 6, class: 'mono', autocomplete: 'off' });
   mount(shell('orders',
-    el('h1', {}, 'Active orders'),
-    el('p', { class: 'sub' }, 'Orders that are not collected or cancelled yet, oldest first. Open an order to change its status.'),
+    el('h1', {}, q.status === 'cancelled' ? 'Cancelled orders' : 'Active orders'),
+    el('p', { class: 'sub' }, q.status === 'cancelled'
+      ? 'Most recently cancelled first. Open an order to see who cancelled it, when and why.'
+      : 'Orders that are not collected or cancelled yet, oldest first. Open an order to change its status.'),
     el('div', { class: 'card filters' },
-      el('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, tab('', 'All active'), tab('to_prepare', 'To prepare'), tab('preparing', 'Preparing'), tab('ready', 'Ready'), tab('not_collected', 'Not collected')),
+      el('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, tab('', 'All active'), tab('to_prepare', 'To prepare'), tab('preparing', 'Preparing'), tab('ready', 'Ready'), tab('not_collected', 'Not collected'), tab('cancelled', 'Cancelled')),
       el('form', { class: 'row', role: 'search', onsubmit: (e) => { e.preventDefault(); set({ q: search.value.trim().toUpperCase() }); } },
         el('label', { class: 'f', for: 'refsearch' }, 'Order reference', search), el('button', { class: 'btn out', type: 'submit' }, 'Search'))),
     el('p', { class: 'count' }, el('b', { style: null }, data.total), ` ${data.total === 1 ? 'order' : 'orders'}`),
@@ -783,7 +798,7 @@ async function viewOrder(ref) {
   }
   const closed = ['collected', 'cancelled'].includes(o.status);
   mount(shell('orders',
-    el('p', {}, el('a', { href: '#/orders', onclick: (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, '← Back')),
+    el('p', {}, el('a', { href: '#/orders', onclick: (e) => { e.preventDefault(); if (!nav.back()) go('#/orders'); } }, '← Back')),
     el('h1', {}, 'Order ', el('span', { class: 'mono' }, o.reference), ' ', pill(o.status, o.statusLabel)),
     box,
     o.delayed && message({ kind: 'err', text: `Delayed: ${fmtDur(o.elapsedMinutes)} of working time since it was received, ${fmtDur(o.overMinutes)} over the ${fmtDur(o.targetMinutes)} target.` }),
@@ -1049,5 +1064,5 @@ async function render() {
   }
 }
 
-window.addEventListener('hashchange', render);
+nav.onChange(render);
 render();
