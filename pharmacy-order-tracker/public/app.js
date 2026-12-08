@@ -98,7 +98,49 @@ function shell(active, ...content) {
     el('main', { class: 'main', id: 'main' }, message(takeFlash()), ...content));
 }
 function takeFlash() { const f = flash; flash = null; return f; }
-function mount(node) { root.replaceChildren(node); }
+function mount(node) {
+  root.replaceChildren(node);
+  decorateTitles(root);
+}
+
+// ---------- card titles: green icon badge + short green underline ----------
+// Small white line icons (16 x 16) drawn on the green badge; picked from the title's words.
+const TITLE_ICONS = [
+  [/change status/i, ['M3 5.5h9.5', 'M10 3l2.5 2.5L10 8', 'M13 10.5H3.5', 'M6 8l-2.5 2.5L6 13']],
+  [/quickly/i, ['M3 13.5V10', 'M8 13.5V6.5', 'M13 13.5V3']],
+  [/processing time/i, ['circle:8,8,6', 'M8 4.6V8l2.3 1.5']],
+  [/status|open orders/i, ['circle:8,8,6', 'M8 8V2', 'M8 8l5.2 3']],
+  [/improving|trend/i, ['M2 5l4 4 3-2 5 5', 'M10 12h4V8']],
+  [/target/i, ['M4 14.5V2', 'M4 2.5h8l-2 3 2 3H4']],
+  [/working hours/i, ['M2.5 4h11v9.5h-11z', 'M2.5 7h11', 'M5.5 2.5v3', 'M10.5 2.5v3']],
+  [/history/i, ['M5 4h8', 'M5 8h8', 'M5 12h8', 'circle:2.5,4,.6', 'circle:2.5,8,.6', 'circle:2.5,12,.6']],
+  [/reason/i, ['M3 13l.8-3.2L10.5 3 13 5.5 6.2 12.2z', 'M9 4.5L11.5 7']],
+  [/user/i, ['circle:8,5.5,2.6', 'M3 14c.6-3 2.6-4.4 5-4.4s4.4 1.4 5 4.4']],
+  [/password|two-step/i, ['M4 7.5h8v6.5H4z', 'M5.8 7.5V5.3a2.2 2.2 0 0 1 4.4 0v2.2']],
+];
+const DEFAULT_ICON = ['circle:8,8,2.6', 'M8 2v2', 'M8 12v2', 'M2 8h2', 'M12 8h2'];
+
+function titleIcon(text) {
+  const paths = (TITLE_ICONS.find(([re]) => re.test(text)) || [null, DEFAULT_ICON])[1];
+  const svg = svgEl('svg', { viewBox: '0 0 16 16', width: 16, height: 16, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+  for (const p of paths) {
+    if (p.startsWith('circle:')) {
+      const [cx, cy, r] = p.slice(7).split(',');
+      svg.append(svgEl('circle', { cx, cy, r }));
+    } else svg.append(svgEl('path', { d: p }));
+  }
+  return svg;
+}
+
+/** Gives every card title (and the processing card's label) a green icon badge and a short green underline. */
+function decorateTitles(scope) {
+  for (const t of scope.querySelectorAll('.card h2:not(.section), .card > .eyebrow')) {
+    if (t.parentElement.classList.contains('ctitle')) continue;
+    const wrap = el('div', { class: 'ctitle' }, el('span', { class: 'cbadge' }, titleIcon(t.textContent)));
+    t.replaceWith(wrap);
+    wrap.append(t);
+  }
+}
 
 async function logout() {
   try { await api('POST', '/api/logout'); } catch { /* already signed out */ }

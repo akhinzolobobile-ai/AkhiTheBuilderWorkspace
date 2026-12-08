@@ -249,6 +249,15 @@ td.z-ok { color: #0b7a52; font-weight: 700; } td.z-warn { color: #a86a00; font-w
 }
 @media (prefers-reduced-motion: reduce) { .pill-fill { transition: none; } }
 
+/* card titles: green icon badge + short green underline (approved design C) */
+.ctitle { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 11px; align-items: center; margin-bottom: 12px; }
+.ctitle > h2, .ctitle > .eyebrow { margin: 0; color: var(--side); }
+.ctitle > h2 { font-size: 17px; }
+.ctitle > .eyebrow { font-size: 12.5px; }
+.cbadge { width: 30px; height: 30px; border-radius: 9px; background: var(--side-active); display: grid; place-items: center; box-shadow: 0 2px 6px rgba(29, 158, 117, .28); }
+.ctitle::after { content: ""; grid-column: 2; width: 38px; height: 3px; border-radius: 2px; background: var(--side-active); margin-top: 7px; }
+.trendhead .ctitle, .speedhead .ctitle { margin-bottom: 6px; }
+
 /* sliding tables: more detail columns, scrolled left and right */
 .slider { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .slidebar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 13px; }
