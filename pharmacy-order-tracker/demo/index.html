@@ -1577,6 +1577,12 @@ function processingCard(p, ctx) {
 
 // Fast -> slow: teal, green, yellow, orange, red. Each group also has its own label, so colour is never the only cue.
 const SPEED_COLOURS = ['#12b886', '#40c057', '#f2b705', '#fd7e14', '#e03131'];
+/** Mixes a #rrggbb colour with white (amount 0 = unchanged, 1 = white). */
+function tint(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c) => Math.round(c + (255 - c) * amount).toString(16).padStart(2, '0');
+  return `#${mix(n >> 16)}${mix((n >> 8) & 255)}${mix(n & 255)}`;
+}
 
 /** "How quickly are we processing orders?": one two-tone medicine capsule per time group. */
 function processingBars(p, ctx) {
@@ -1596,7 +1602,8 @@ function processingBars(p, ctx) {
     pill.style.borderColor = SPEED_COLOURS[i];
     const fill = el('div', { class: 'pill-fill' });
     fill.style.width = `${b.count ? Math.max(4, (b.count / p.count) * 100) : 0}%`;
-    fill.style.background = SPEED_COLOURS[i];
+    // Same colour, shaded: a soft tint on the left deepening to the full colour on the right.
+    fill.style.background = `linear-gradient(90deg, ${tint(SPEED_COLOURS[i], 0.5)}, ${SPEED_COLOURS[i]})`;
     if (b.count === p.count) fill.classList.add('full');
     pill.append(fill);
     list.append(el('div', { class: 'pillrow', role: 'listitem', title: `${b.label}: ${b.count} ${b.count === 1 ? 'order' : 'orders'} (${pct}%)` },
